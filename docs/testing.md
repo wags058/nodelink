@@ -163,3 +163,15 @@ It waits for three real samples with valid temperature, VDD, and board-received
 RSSI, checks advancing device timestamps/sequences, and closes its connection.
 It does not change LED playback. Like other hardware tests, it is skipped in
 ordinary software runs unless explicitly enabled.
+
+## AI Lab checks
+
+Install the ai extra to run the NumPy/Keras checks:
+
+    uv run --extra ai pytest tests
+
+The base installation keeps its ordinary board features and GUI tests.
+NumPy-dependent preparation checks and real TensorFlow subprocess checks skip
+when their optional dependencies are absent. AI tests use fixture recordings;
+they do not connect to physical hardware. Training/inference run in child
+processes, including cancellation and reload checks.

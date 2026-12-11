@@ -253,3 +253,24 @@ _monitor_visuals.py paints theme-aware gauges and graphs without another plottin
 dependency. Values are never sourced from commands, PC advertisement RSSI, or
 simulated data in production. A visible-panel timer only tracks staleness;
 received samples drive the visuals. See [the contract](board-monitor-protocol.md).
+
+## AI experiment ownership
+
+ui/ai.py holds per-device recordings, experiment state, live windows, and scores
+independently of feature-widget lifetime. MainWindow routes sessions and samples
+to it once; panels observe its changed signal. Disconnect finalizes recording
+and clears live source windows without discarding saved experiment results.
+The AI Lab tab remains accessible offline after a first compatible connection.
+
+ai/data.py validates CSV and prepares a chronological split before windowing.
+ai/model.py defines the class-style Keras pipeline and saved experiment format.
+ai/worker.py runs TensorFlow in isolated training and persistent inference
+processes, using JSON messages. Qt never imports the neural-network backend.
+Only one training job and one live inference process are active at a time.
+Inference has one in-flight request, rejects obsolete responses, and pauses
+when fresh contiguous telemetry is unavailable. Application shutdown finalizes
+recordings and terminates child processes.
+
+features/ai_lab.py implements five workflow pages; _ai_charts.py draws the plots
+with Qt. Models remain PC-side. See [AI Lab](ai-lab.md) for the data contract,
+threshold calibration, evaluation limits, and notebook workflow.

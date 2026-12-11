@@ -80,6 +80,19 @@ board address and disconnected NodeLink connections so the test process can
 open its own Bluetooth connection. Export results you want to keep before
 closing the app.
 
+## AI Lab
+
+AI Lab adds a CSCI 541-style autoencoder workflow for recorded board telemetry:
+**Data -> Model -> Train -> Evaluate -> Live**. Record normal sessions, inspect
+the Keras Sequential model, train with loss curves, evaluate held-out normal
+data, save/load experiments, and compare actual/reconstructed live signals.
+Model quality and false alarms are reported explicitly; scores are not fault
+diagnoses or probabilities.
+
+Install the optional AI dependencies with **uv sync --extra ai**, then launch
+with **uv run --extra ai nodelink**. See [AI Lab](docs/ai-lab.md) and the companion
+[course-style notebook](experiments/board_autoencoder.ipynb).
+
 ## Board Monitor
 
 Connect updated firmware and select **Board monitor**. It displays a live

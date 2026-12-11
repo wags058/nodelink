@@ -8,3 +8,7 @@ htmlcov/
 build/
 dist/
 artifacts/
+
+/data/ai_recordings/
+
+/experiments/output/

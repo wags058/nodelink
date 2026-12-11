@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 from nodelink.core.contracts import SessionInfo, SessionStatus
 from nodelink.ui.connections import ConnectionsPage
 from nodelink.ui.branding import app_icon
+from nodelink.ui.ai import AiStore
 from nodelink.ui.sidebar import DeviceSidebar
 from nodelink.ui.settings import SettingsPage
 from nodelink.ui.theme import apply_theme
@@ -31,6 +32,10 @@ class MainWindow(QMainWindow):
         self.known_devices = {}
         self.workspaces = {}
         self.sessions = {}
+        self.ai = AiStore(self)
+        controller.ai = weakref.proxy(self.ai)
+        controller.session_changed.connect(self.ai.on_session)
+        controller.state_changed.connect(self.ai.on_state)
         guard = weakref.WeakMethod(self._hardware_test_guard)
         self.project_tests = ProjectTestRunner(
             self, hardware_guard=lambda address: guard()(address) if guard() else "Window closed.",
@@ -91,7 +96,7 @@ class MainWindow(QMainWindow):
         shell.addWidget(content, 1)
         self.setCentralWidget(root)
         self.statusBar().setSizeGripEnabled(False)
-        self.statusBar().showMessage("Ready — connect a board to begin")
+        self.statusBar().showMessage("Ready â€” connect a board to begin")
 
         self.tabs.currentChanged.connect(self._tab_changed)
         self.sidebar.selection_changed.connect(self.select_device)
@@ -190,7 +195,7 @@ class MainWindow(QMainWindow):
         available = page.features if page else []
         if not connected:
             available = [(key, title) for key, title in available
-                         if key in ("diagnostics", "automated_tests")]
+                         if key in ("diagnostics", "automated_tests", "ai_lab")]
         if available:
             for feature_id, title in available:
                 index = self.tabs.addTab(title)
@@ -221,7 +226,7 @@ class MainWindow(QMainWindow):
         info = self.sessions.get(self.selected_device_id)
         if page is None or info is None:
             return
-        if info.status != SessionStatus.CONNECTED and self.tabs.tabData(index) not in ("diagnostics", "automated_tests"):
+        if info.status != SessionStatus.CONNECTED and self.tabs.tabData(index) not in ("diagnostics", "automated_tests", "ai_lab"):
             return
         self._page_mode = "device"
         self.sidebar.settings_button.setChecked(False)
@@ -335,6 +340,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self.close)
 
     def closeEvent(self, event):
+        self.ai.shutdown()
         if self.project_tests.active:
             event.ignore()
             self._closing = True
