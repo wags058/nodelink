@@ -9,7 +9,7 @@ from nodelink.core.registry import discover_plugins
 from nodelink.ui.controller import AppController
 from nodelink.ui.feature import FeatureDefinition
 from nodelink.ui.window import MainWindow
-from nodelink.ui.preferences import DeviceStore
+from nodelink.ui.preferences import AppPreferences, DeviceStore
 from nodelink.ui.single_instance import SingleInstance
 from nodelink.ui.theme import apply_theme
 
@@ -27,7 +27,8 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("NodeLink")
     app.setOrganizationName("NodeLink")
-    apply_theme(app)
+    preferences = AppPreferences()
+    apply_theme(app, preferences.theme)
     instance = SingleInstance(parent=app)
     try:
         if not instance.acquire():
@@ -38,7 +39,9 @@ def main():
     try:
         transports, profiles, features = load_extensions()
         controller = AppController(transports, profiles)
-        window = MainWindow(controller, features, device_store=DeviceStore())
+        window = MainWindow(
+            controller, features, device_store=DeviceStore(), preferences=preferences
+        )
         instance.activation_requested.connect(window.activate)
         window.show()
         return app.exec()

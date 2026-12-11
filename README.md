@@ -8,6 +8,7 @@ capabilities that board exposes.
 ## Current features
 
 - A single main window with a persistent device sidebar.
+- A global Settings page with saved Light/Dark appearance modes.
 - Scan nearby BLE devices into a searchable results dropdown.
 - Connect, disconnect, and reconnect individual boards.
 - Remember successfully connected boards across application restarts.
@@ -30,6 +31,15 @@ selections. Start remains available during playback.
 The state cards show actual board feedback. Pending selections survive notifications;
 fields you have not edited continue following the board. Disconnecting discards
 pending selections, and reconnecting loads the board's current state.
+
+## Appearance and settings
+
+Click **Settings** at the bottom of the left sidebar. Under **Appearance**, select
+**Light** or **Dark**. The theme changes immediately and is restored the next time
+NodeLink opens. This is an application preference, independent of the selected
+board. Use **+ Connect a device** or select a sidebar device to leave Settings.
+Connections, pending sequence choices, and each board's feature selection are
+preserved while viewing Settings.
 
 ## Pattern preview
 

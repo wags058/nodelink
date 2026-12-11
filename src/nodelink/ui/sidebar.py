@@ -12,6 +12,7 @@ from nodelink.core.contracts import SessionStatus
 class DeviceSidebar(QFrame):
     selection_changed = Signal(str)
     connect_requested = Signal()
+    settings_requested = Signal()
     reconnect_requested = Signal(object)
     disconnect_requested = Signal(str)
 
@@ -53,6 +54,12 @@ class DeviceSidebar(QFrame):
         footer = QLabel("Each board has its own connection\nand feature tabs.", self)
         footer.setObjectName("sidebarHint")
 
+        self.settings_button = QPushButton("Settings", self)
+        self.settings_button.setObjectName("sidebarSettings")
+        self.settings_button.setCheckable(True)
+        self.settings_button.setToolTip("Open application settings")
+        self.settings_button.clicked.connect(lambda: self.settings_requested.emit())
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 25, 18, 22)
         layout.setSpacing(12)
@@ -70,6 +77,8 @@ class DeviceSidebar(QFrame):
         layout.addWidget(self.disconnect_button)
         layout.addSpacing(12)
         layout.addWidget(footer)
+        layout.addSpacing(6)
+        layout.addWidget(self.settings_button)
         self._actions()
 
     def add_device(self, device):

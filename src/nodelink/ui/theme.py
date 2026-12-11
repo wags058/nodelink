@@ -1,81 +1,125 @@
-"""The workbench's visual style, kept separate from device behavior."""
+"""Application-wide light and dark palettes; device behavior stays separate."""
 
 from pathlib import Path
+from string import Template
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QPalette
 
-
-def apply_theme(app):
-    app.setStyle("Fusion")
-    app.setFont(QFont("Segoe UI", 10))
-    palette = QPalette()
-    palette.setColor(QPalette.ColorRole.Window, QColor("#f3f6fa"))
-    palette.setColor(QPalette.ColorRole.WindowText, QColor("#202f43"))
-    palette.setColor(QPalette.ColorRole.Base, QColor("#ffffff"))
-    palette.setColor(QPalette.ColorRole.AlternateBase, QColor("#f3f6fa"))
-    palette.setColor(QPalette.ColorRole.Text, QColor("#202f43"))
-    palette.setColor(QPalette.ColorRole.Button, QColor("#ffffff"))
-    palette.setColor(QPalette.ColorRole.ButtonText, QColor("#202f43"))
-    palette.setColor(QPalette.ColorRole.Highlight, QColor("#147d82"))
-    palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
-    app.setPalette(palette)
-    arrow = (Path(__file__).parent / "assets" / "chevron-down.svg").as_posix()
-    app.setStyleSheet("""
-        QWidget { color: #202f43; font-size: 10pt; }
-        QMainWindow, QStackedWidget { background: #f3f6fa; }
+LIGHT = {
+    "window": "#f3f6fa",
+    "text": "#202f43",
+    "surface": "#ffffff",
+    "muted": "#637389",
+    "border": "#dce4ed",
+    "badge": "#e6ecf3",
+    "success_text": "#12615e",
+    "success_bg": "#d9efea",
+    "input_border": "#cbd6e2",
+    "hover": "#edf3f8",
+    "hover_border": "#a2b5c9",
+    "pressed": "#dce7f0",
+    "disabled_bg": "#edf1f5",
+    "disabled_text": "#98a4b3",
+    "disabled_border": "#e0e6ed",
+    "primary": "#147d82",
+    "primary_hover": "#106b70",
+    "primary_disabled": "#b5d0d1",
+    "primary_disabled_text": "#f4f8f8",
+    "selection": "#dcefed",
+    "selection_text": "#174e51",
+    "tab_hover": "#e8eef5",
+    "status": "#eaf0f6",
+    "error_text": "#a23642",
+    "error_bg": "#fbecef",
+    "scroll": "#b6c5d4",
+    "accent": "#147d82",
+}
+DARK = {
+    "window": "#101b29",
+    "text": "#e3ebf5",
+    "surface": "#172638",
+    "muted": "#a1b2c7",
+    "border": "#2d4158",
+    "badge": "#24364b",
+    "success_text": "#86ddd2",
+    "success_bg": "#173e3f",
+    "input_border": "#354d66",
+    "hover": "#21364b",
+    "hover_border": "#4b6b87",
+    "pressed": "#294359",
+    "disabled_bg": "#152335",
+    "disabled_text": "#6f839a",
+    "disabled_border": "#283b51",
+    "primary": "#147d82",
+    "primary_hover": "#198b91",
+    "primary_disabled": "#224a50",
+    "primary_disabled_text": "#79999e",
+    "selection": "#214e55",
+    "selection_text": "#d2f1ed",
+    "tab_hover": "#1b2e43",
+    "status": "#132235",
+    "error_text": "#ffb4bf",
+    "error_bg": "#482c39",
+    "scroll": "#425a73",
+    "accent": "#67d6ce",
+}
+STYLES = Template("""
+        QWidget { color: $text; font-size: 10pt; }
+        QMainWindow, QStackedWidget { background: $window; }
         QLabel { background: transparent; }
         QLabel#contextTitle { font-size: 15pt; font-weight: 600; }
         QLabel#pageTitle { font-size: 24pt; font-weight: 600; }
         QLabel#cardTitle { font-size: 13pt; font-weight: 600; }
-        QLabel#muted { color: #637389; }
+        QLabel#muted { color: $muted; }
         QLabel#metricValue { font-size: 20pt; font-weight: 600; }
         QLabel#connectionStatus {
-            color: #637389; background: #e6ecf3; padding: 6px 12px;
+            color: $muted; background: $badge; padding: 6px 12px;
             border-radius: 12px;
         }
         QLabel#connectionStatus[connected="true"] {
-            color: #12615e; background: #d9efea;
+            color: $success_text; background: $success_bg;
         }
         QFrame#card, QFrame#statusStrip, QFrame#sequenceControls {
-            background: white; border: 1px solid #dce4ed; border-radius: 12px;
+            background: $surface; border: 1px solid $border; border-radius: 12px;
         }
         QLabel#featureTitle { font-size: 18pt; font-weight: 600; }
         QLabel#compactMetric { font-size: 14pt; font-weight: 600; }
-        QLabel#controlCaption { font-size: 8pt; color: #637389; }
+        QLabel#controlCaption { font-size: 8pt; color: $muted; }
         QFrame#sequenceControls QComboBox {
             padding: 5px 10px; min-height: 18px; font-size: 9pt;
         }
         QFrame#sequenceControls QPushButton { padding: 6px 12px; min-height: 18px; }
         QPushButton {
-            background: #ffffff; border: 1px solid #cbd6e2; border-radius: 7px;
+            background: $surface; border: 1px solid $input_border; border-radius: 7px;
             padding: 8px 16px; min-height: 20px; font-weight: 600;
         }
-        QPushButton:hover { background: #edf3f8; border-color: #a2b5c9; }
-        QPushButton:pressed { background: #dce7f0; }
-        QPushButton:disabled { background: #edf1f5; color: #98a4b3; border-color: #e0e6ed; }
-        QPushButton#primary { background: #147d82; border-color: #147d82; color: white; }
-        QPushButton#primary:hover { background: #106b70; }
-        QPushButton#primary:disabled { background: #b5d0d1; border-color: #b5d0d1; color: #f4f8f8; }
+        QPushButton:hover { background: $hover; border-color: $hover_border; }
+        QPushButton:pressed { background: $pressed; }
+        QPushButton:disabled { background: $disabled_bg; color: $disabled_text; border-color: $disabled_border; }
+        QPushButton#primary { background: $primary; border-color: $primary; color: white; }
+        QPushButton#primary:hover { background: $primary_hover; }
+        QPushButton#primary:disabled { background: $primary_disabled; border-color: $primary_disabled; color: $primary_disabled_text; }
         QComboBox {
-            background: white; border: 1px solid #cbd6e2; border-radius: 7px;
-            padding: 9px 12px; min-height: 22px; selection-background-color: #147d82;
+            background: $surface; border: 1px solid $input_border; border-radius: 7px;
+            padding: 9px 12px; min-height: 22px; selection-background-color: $primary;
         }
-        QComboBox:focus { border: 1px solid #147d82; }
+        QComboBox:focus { border: 1px solid $primary; }
         QComboBox::drop-down { width: 26px; border: none; }
         QComboBox QAbstractItemView {
-            background: white; color: #202f43; padding: 6px;
-            selection-background-color: #dcefed; selection-color: #174e51;
+            background: $surface; color: $text; padding: 6px;
+            selection-background-color: $selection; selection-color: $selection_text;
         }
-        QTabBar { background: #f3f6fa; border-bottom: 1px solid #dce4ed; }
+        QTabBar { background: $window; border-bottom: 1px solid $border; }
         QTabBar::tab {
-            padding: 12px 22px; margin-left: 5px; color: #637389;
+            padding: 12px 22px; margin-left: 5px; color: $muted;
             border-bottom: 3px solid transparent;
         }
-        QTabBar::tab:selected { color: #147d82; border-bottom: 3px solid #147d82; font-weight: 600; }
-        QTabBar::tab:hover { background: #e8eef5; }
-        QStatusBar { background: #eaf0f6; color: #637389; padding: 3px 10px; font-size: 9pt; }
+        QTabBar::tab:selected { color: $primary; border-bottom: 3px solid $primary; font-weight: 600; }
+        QTabBar::tab:hover { background: $tab_hover; }
+        QStatusBar { background: $status; color: $muted; padding: 3px 10px; font-size: 9pt; }
         QStatusBar::item { border: none; }
-        QLabel#errorMessage { color: #a23642; background: #fbecef; padding: 12px; border-radius: 7px; }
+        QLabel#errorMessage { color: $error_text; background: $error_bg; padding: 12px; border-radius: 7px; }
 
         QFrame#deviceSidebar { background: #182738; border-right: 1px solid #122131; }
         QFrame#deviceSidebar QLabel { color: #dce6ef; }
@@ -104,4 +148,67 @@ def apply_theme(app):
             background: #167e84; color: white; border-color: #258b90;
         }
         QFrame#deviceSidebar QPushButton#sidebarPrimary:hover { background: #1b8c92; }
-    """ + 'QComboBox::down-arrow { image: url("' + arrow + '"); width: 12px; height: 8px; }')
+
+        QTabBar::tab:selected { color: $accent; border-bottom: 3px solid $accent; }
+        QComboBox:focus, QPushButton:focus { border: 1px solid $accent; }
+        QComboBox:disabled { color: $disabled_text; background: $disabled_bg; }
+        QComboBox QLineEdit { background: transparent; border: none; padding: 0; }
+        QScrollArea, QScrollArea > QWidget > QWidget { background: $window; }
+        QToolTip { color: $text; background: $surface; border: 1px solid $border; padding: 6px; }
+        QMenu { background: $surface; color: $text; border: 1px solid $border; padding: 5px; }
+        QMenu::item { padding: 6px 18px; }
+        QMenu::item:selected { background: $selection; color: $selection_text; }
+        QScrollBar:vertical { background: $window; width: 12px; margin: 0; }
+        QScrollBar::handle:vertical { background: $scroll; min-height: 26px; border-radius: 4px; margin: 2px; }
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+        QScrollBar:horizontal { background: $window; height: 12px; margin: 0; }
+        QScrollBar::handle:horizontal { background: $scroll; min-width: 26px; border-radius: 4px; margin: 2px; }
+        QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
+        QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }
+        QFrame#deviceSidebar QPushButton#sidebarSettings { text-align: left; padding: 7px 14px; font-weight: 500; }
+        QFrame#deviceSidebar QPushButton#sidebarSettings:checked { background: #28525e; border-color: #3f7d85; color: white; }
+        QFrame#deviceSidebar QScrollBar { background: #182738; }
+        QFrame#deviceSidebar QScrollBar::handle { background: #425a6f; }
+
+""")
+
+
+def apply_theme(app, mode="light"):
+    if mode not in ("light", "dark"):
+        raise ValueError("Appearance must be light or dark.")
+    colors = DARK if mode == "dark" else LIGHT
+    if app.property("nodelinkTheme") is None:
+        app.setStyle("Fusion")
+        app.setFont(QFont("Segoe UI", 10))
+    app.styleHints().setColorScheme(
+        Qt.ColorScheme.Dark if mode == "dark" else Qt.ColorScheme.Light
+    )
+    palette = QPalette()
+    roles = {
+        QPalette.ColorRole.Window: "window",
+        QPalette.ColorRole.WindowText: "text",
+        QPalette.ColorRole.Base: "surface",
+        QPalette.ColorRole.AlternateBase: "window",
+        QPalette.ColorRole.Text: "text",
+        QPalette.ColorRole.Button: "surface",
+        QPalette.ColorRole.ButtonText: "text",
+        QPalette.ColorRole.Highlight: "primary",
+        QPalette.ColorRole.ToolTipBase: "surface",
+        QPalette.ColorRole.ToolTipText: "text",
+        QPalette.ColorRole.PlaceholderText: "muted",
+        QPalette.ColorRole.Light: "border",
+        QPalette.ColorRole.Mid: "border",
+        QPalette.ColorRole.Dark: "window",
+    }
+    for role, name in roles.items():
+        palette.setColor(role, QColor(colors[name]))
+    palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
+    for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.Text,
+                 QPalette.ColorRole.ButtonText):
+        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(colors["disabled_text"]))
+    app.setPalette(palette)
+    arrow = (Path(__file__).parent / "assets" / "chevron-down.svg").as_posix()
+    app.setStyleSheet(STYLES.substitute(colors) +
+        'QComboBox::down-arrow { image: url("' + arrow + '"); width: 12px; height: 8px; }')
+    app.setProperty("nodelinkTheme", mode)

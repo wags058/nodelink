@@ -1,29 +1,32 @@
 """One shell: remembered devices on the left, contextual feature tabs above."""
 
-from PySide6.QtCore import QTimer, Slot
+from PySide6.QtCore import QSignalBlocker, QTimer, Slot
 from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QMainWindow, QStackedWidget, QTabBar,
+    QApplication, QHBoxLayout, QLabel, QMainWindow, QStackedWidget, QTabBar,
     QVBoxLayout, QWidget,
 )
 
 from nodelink.core.contracts import SessionInfo, SessionStatus
 from nodelink.ui.connections import ConnectionsPage
 from nodelink.ui.sidebar import DeviceSidebar
+from nodelink.ui.settings import SettingsPage
+from nodelink.ui.theme import apply_theme
 from nodelink.ui.workspace import DeviceWorkspace
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, controller, features, parent=None, *, device_store=None):
+    def __init__(self, controller, features, parent=None, *, device_store=None, preferences=None):
         super().__init__(parent)
         self.controller = controller
         self.features = tuple(features)
         self.device_store = device_store
+        self.preferences = preferences
         self.known_devices = {}
         self.workspaces = {}
         self.sessions = {}
         self.selected_device_id = None
         self._pending_device = None
-        self._showing_connections = True
+        self._page_mode = "connections"
         self._allow_close = False
         self._closing = False
         self.setWindowTitle("NodeLink")
@@ -50,6 +53,13 @@ class MainWindow(QMainWindow):
         self.pages = QStackedWidget(content)
         self.connections = ConnectionsPage(controller, self.pages)
         self.pages.addWidget(self.connections)
+        app = QApplication.instance()
+        theme = preferences.theme if preferences is not None else app.property("nodelinkTheme") or "light"
+        if preferences is not None and app.property("nodelinkTheme") != theme:
+            apply_theme(app, theme)
+        self.settings_page = SettingsPage(theme, self.pages)
+        self.pages.addWidget(self.settings_page)
+        self.settings_page.theme_selected.connect(self.set_theme)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -67,6 +77,7 @@ class MainWindow(QMainWindow):
         self.tabs.currentChanged.connect(self._tab_changed)
         self.sidebar.selection_changed.connect(self.select_device)
         self.sidebar.connect_requested.connect(self.show_connections)
+        self.sidebar.settings_requested.connect(self.show_settings)
         self.sidebar.reconnect_requested.connect(self._reconnect)
         self.sidebar.disconnect_requested.connect(controller.disconnect_device)
         self.connections.connect_requested.connect(self._connect)
@@ -88,18 +99,37 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def show_connections(self):
-        self._showing_connections = True
+        self._page_mode = "connections"
         self.tabs.hide()
         self.pages.setCurrentWidget(self.connections)
         self.device_title.setText("Connect a device")
         self.connection_status.hide()
+        self.sidebar.settings_button.setChecked(False)
+
+    @Slot()
+    def show_settings(self):
+        self._page_mode = "settings"
+        self.tabs.hide()
+        self.pages.setCurrentWidget(self.settings_page)
+        self.device_title.setText("Settings")
+        self.connection_status.hide()
+        self.sidebar.settings_button.setChecked(True)
+
+    @Slot(str)
+    def set_theme(self, theme):
+        apply_theme(QApplication.instance(), theme)
+        if self.preferences is not None:
+            self.preferences.theme = theme
+        self.settings_page.set_theme(theme)
+        self.statusBar().showMessage(f"Appearance: {theme.title()}", 3000)
 
     @Slot(str)
     def select_device(self, device_id):
         if device_id not in self.sessions:
             return
         self.selected_device_id = device_id
-        self.sidebar.select_device(device_id)
+        with QSignalBlocker(self.sidebar):
+            self.sidebar.select_device(device_id)
         self._refresh_tabs(show_workspace=True)
 
     def _refresh_tabs(self, *, show_workspace=False):
@@ -120,9 +150,11 @@ class MainWindow(QMainWindow):
             self.tabs.setCurrentIndex(feature_index)
         self.tabs.blockSignals(False)
 
-        if show_workspace and connected and self.tabs.count():
-            self._showing_connections = False
-        if self._showing_connections or not connected or not self.tabs.count():
+        if show_workspace:
+            self._page_mode = "device" if connected and self.tabs.count() else "connections"
+        if self._page_mode == "settings":
+            self.show_settings()
+        elif self._page_mode == "connections" or not connected or not self.tabs.count():
             self.show_connections()
         else:
             self._tab_changed(self.tabs.currentIndex())
@@ -135,7 +167,8 @@ class MainWindow(QMainWindow):
         info = self.sessions.get(self.selected_device_id)
         if page is None or info is None or info.status != SessionStatus.CONNECTED:
             return
-        self._showing_connections = False
+        self._page_mode = "device"
+        self.sidebar.settings_button.setChecked(False)
         page.set_feature(self.tabs.tabData(index))
         self.pages.setCurrentWidget(page)
         self.tabs.show()
@@ -193,9 +226,12 @@ class MainWindow(QMainWindow):
         )
         if activate:
             self.selected_device_id = device_id
-            self.sidebar.select_device(device_id)
+            with QSignalBlocker(self.sidebar):
+                self.sidebar.select_device(device_id)
         if self.selected_device_id == device_id:
-            self._refresh_tabs(show_workspace=activate and info.status == SessionStatus.CONNECTED)
+            self._refresh_tabs(show_workspace=(
+                activate and info.status == SessionStatus.CONNECTED and self._page_mode != "settings"
+            ))
         if device_id == self._pending_device and info.status in (
             SessionStatus.CONNECTED, SessionStatus.DISCONNECTED, SessionStatus.FAILED
         ):

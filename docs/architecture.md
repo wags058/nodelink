@@ -54,6 +54,23 @@ ui/theme.py owns the palette and styling. ui/single_instance.py uses a per-user
 process lock and local activation channel before starting the connection worker,
 so a second launch raises the existing window rather than creating another client.
 
+## Global settings and appearance
+
+The bottom sidebar Settings action opens ui/settings.py as a global page outside
+the device feature tabs. MainWindow tracks connection, device, and settings views
+explicitly. Background session events update board state without replacing an
+open Settings page. Selecting a device restores its existing feature selection.
+
+ui/preferences.py separates AppPreferences from DeviceStore. Appearance uses the
+appearance/theme QSettings key; remembered devices retain their existing key.
+The application loads the saved appearance before creating the window. Tests
+inject temporary INI-backed preferences instead of writing user settings.
+ui/theme.py defines the Light/Dark color tokens, palette roles, and shared styles.
+
+Additional settings can be implemented as separate widgets added to
+SettingsPage.sections, with persistence methods added to AppPreferences. They do
+not require changes to transports or firmware profiles.
+
 ## Add a feature tab
 
 Add a file such as `src/nodelink/features/notes.py` and restart NodeLink:
