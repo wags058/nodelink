@@ -6,6 +6,8 @@ from string import Template
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QPalette
 
+from nodelink.ui.window_style import apply_native_window_style
+
 LIGHT = {
     "window": "#f3f6fa",
     "text": "#202f43",
@@ -83,6 +85,9 @@ STYLES = Template("""
         QFrame#card, QFrame#statusStrip, QFrame#sequenceControls {
             background: $surface; border: 1px solid $border; border-radius: 12px;
         }
+        QFrame#discoveryCard {
+            background: $surface; border: 1px solid $border; border-radius: 18px;
+        }
         QLabel#featureTitle { font-size: 18pt; font-weight: 600; }
         QLabel#compactMetric { font-size: 14pt; font-weight: 600; }
         QLabel#controlCaption { font-size: 8pt; color: $muted; }
@@ -91,7 +96,7 @@ STYLES = Template("""
         }
         QFrame#sequenceControls QPushButton { padding: 6px 12px; min-height: 18px; }
         QPushButton {
-            background: $surface; border: 1px solid $input_border; border-radius: 7px;
+            background: $surface; border: 1px solid $input_border; border-radius: 9px;
             padding: 8px 16px; min-height: 20px; font-weight: 600;
         }
         QPushButton:hover { background: $hover; border-color: $hover_border; }
@@ -101,7 +106,7 @@ STYLES = Template("""
         QPushButton#primary:hover { background: $primary_hover; }
         QPushButton#primary:disabled { background: $primary_disabled; border-color: $primary_disabled; color: $primary_disabled_text; }
         QComboBox {
-            background: $surface; border: 1px solid $input_border; border-radius: 7px;
+            background: $surface; border: 1px solid $input_border; border-radius: 9px;
             padding: 9px 12px; min-height: 22px; selection-background-color: $primary;
         }
         QComboBox:focus { border: 1px solid $primary; }
@@ -176,7 +181,7 @@ STYLES = Template("""
         QScrollBar::handle:horizontal { background: $scroll; min-width: 26px; border-radius: 4px; margin: 2px; }
         QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
         QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }
-        QFrame#deviceSidebar QPushButton#sidebarSettings { text-align: left; padding: 7px 14px; font-weight: 500; }
+        QFrame#deviceSidebar QPushButton#sidebarSettings { text-align: center; padding: 7px 14px; font-weight: 500; }
         QFrame#deviceSidebar QPushButton#sidebarSettings:checked { background: #28525e; border-color: #3f7d85; color: white; }
         QFrame#deviceSidebar QScrollBar { background: #182738; }
         QFrame#deviceSidebar QScrollBar::handle { background: #425a6f; }
@@ -222,3 +227,6 @@ def apply_theme(app, mode="light"):
     app.setStyleSheet(STYLES.substitute(colors) +
         'QComboBox::down-arrow { image: url("' + arrow + '"); width: 12px; height: 8px; }')
     app.setProperty("nodelinkTheme", mode)
+    for window in app.topLevelWidgets():
+        if window.property("nodelinkWindow") and window.isVisible():
+            apply_native_window_style(window)

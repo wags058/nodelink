@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from nodelink.core.contracts import DeviceProfile, TransportDefinition
 from nodelink.core.registry import discover_plugins
 from nodelink.ui.controller import AppController
+from nodelink.ui.branding import app_icon, set_taskbar_identity
 from nodelink.ui.feature import FeatureDefinition
 from nodelink.ui.window import MainWindow
 from nodelink.ui.preferences import AppPreferences, DeviceStore
@@ -24,7 +25,9 @@ def load_extensions():
 
 
 def main():
+    set_taskbar_identity()
     app = QApplication(sys.argv)
+    app.setWindowIcon(app_icon())
     app.setApplicationName("NodeLink")
     app.setOrganizationName("NodeLink")
     preferences = AppPreferences()

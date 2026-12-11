@@ -43,8 +43,9 @@ a stack of feature panels; selecting a sidebar device rebuilds the top tabs from
 that board's capabilities and restores its last feature selection.
 All workspaces and panels are explicitly parented inside the main window.
 
-The sidebar keeps connected, connecting, and remembered offline boards. Its
-device dropdown and list share one selection. DeviceStore persists successful
+The sidebar keeps connected, connecting, and remembered offline boards in one
+list. Its vertical scrollbar appears only when needed, and background status
+updates preserve the scroll position. DeviceStore persists successful
 device identities using QSettings; it stores no active connection state.
 Saved devices start offline. Reconnecting resolves a saved identity through the
 transport's discovery path when the worker has no native discovery object.
@@ -128,9 +129,21 @@ retaining the latest run independently of workspace lifetime. LumaSeqControls us
 separate lock flag so pending manual dropdown choices are not erased by UI locking.
 
 features/automated_tests.py is discovered like other features, available on boards
-with LumaSeq state and commands. Running additionally requires timing capability and
-valid initial settings/timing. Its report remains accessible offline and after workspace
-recreation. Neither results nor logs are persisted automatically across app restarts.
+with LumaSeq state and commands. It displays only the project pytest suite controls;
+there is no separate board timing UI or tolerance setting. The verification backend
+remains available to the opt-in pytest hardware tests. Project test results are
+shared with the sidebar page and retained across workspace recreation. Neither
+results nor logs are persisted automatically across app restarts.
+
+ui/project_test_runner.py owns one QProcess per MainWindow, shared by the global
+Automated tests page and board tabs. The child uses the app's Python environment
+and repository root, runs pytest offscreen, streams output, and returns a JUnit
+report for the results table and CSV export. Software tests require no board.
+Hardware arguments are only added for an explicit opt-in with a board address;
+existing NodeLink connections must be disconnected first. pytest_worker.py
+watches for a cancellation request and interrupts pytest so normal finally
+cleanup can run. A timeout kills a child that cannot finish cancellation.
+Closing the window cancels a project run before allowing the window to close.
 
 ## Add a feature tab
 

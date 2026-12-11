@@ -2,6 +2,17 @@
 
 ## NodeLink software tests
 
+The sidebar **Automated tests** page runs the same pytest suites from the GUI.
+Choose **All tests**, **Unit tests**, **GUI tests**, or **Hardware tests**, then
+click **Run suite**. Unit and GUI runs need no connected board; GUI tests execute
+offscreen in a separate process. Results, failure details, and live pytest output
+appear below the controls, with CSV export after completion. Hardware is skipped
+in All unless explicitly included with an exact board address. Disconnect
+NodeLink's boards before a hardware run so pytest can open its own BLE connection.
+Cancel interrupts the child pytest process and allows cleanup before a bounded
+force-stop. No test results survive an app restart unless exported.
+
+
 Run from the NodeLink repository:
 
 ```powershell
@@ -55,6 +66,10 @@ project environment. The explicit .venv Python command also remains valid.
   in-flight manual batches, concurrent board runs, cancellation, transport errors,
   failed restoration, connection replacement, CSV export, offline results, and
   orderly application shutdown through the real Qt worker.
+- Project-runner tests launch real child processes against small fixture projects,
+  covering suite arguments, hardware opt-in/connection ownership, pass/fail/skip
+  reports, collection errors, CSV, cancellation with finally cleanup, reruns, and
+  window shutdown.
 - Hardware-marked tests are skipped unless explicitly enabled.
 
 ## NodeLink hardware integration tests
@@ -84,12 +99,12 @@ timing accuracy or BLE latency.
 
 The full automated-suite hardware test intentionally cycles the explicitly
 selected board through playback, patterns, and speeds, then verifies restoration.
-It uses the same runner as the UI with a +/-20 ms tolerance. Legacy firmware is
+It uses the verification backend with a +/-20 ms tolerance. Legacy firmware is
 skipped. To run only that check:
 
     .\.venv\Scripts\python.exe -m pytest -q tests/hardware/test_automated_suite_live.py --run-hardware --device YOUR_BOARD_ADDRESS
 
-The UI lets the operator adjust the tolerance and export a detailed CSV report.
+The pytest results appear in the Automated tests table and can be exported as CSV.
 No hardware test selects an arbitrary nearby device or flashes firmware.
 
 Add profile-specific hardware tests as new firmware capabilities are introduced.

@@ -1,5 +1,7 @@
 """One shell: remembered devices on the left, contextual feature tabs above."""
 
+import weakref
+
 from PySide6.QtCore import QSignalBlocker, QTimer, Slot
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QMainWindow, QStackedWidget, QTabBar,
@@ -8,15 +10,20 @@ from PySide6.QtWidgets import (
 
 from nodelink.core.contracts import SessionInfo, SessionStatus
 from nodelink.ui.connections import ConnectionsPage
+from nodelink.ui.branding import app_icon
 from nodelink.ui.sidebar import DeviceSidebar
 from nodelink.ui.settings import SettingsPage
 from nodelink.ui.theme import apply_theme
 from nodelink.ui.workspace import DeviceWorkspace
+from nodelink.ui.window_style import apply_native_window_style
+from nodelink.ui.project_test_runner import ProjectTestRunner
+from nodelink.ui.project_tests import ProjectTestsPanel
 
 
 class MainWindow(QMainWindow):
     def __init__(self, controller, features, parent=None, *, device_store=None, preferences=None):
         super().__init__(parent)
+        self.setProperty("nodelinkWindow", True)
         self.controller = controller
         self.features = tuple(features)
         self.device_store = device_store
@@ -24,24 +31,33 @@ class MainWindow(QMainWindow):
         self.known_devices = {}
         self.workspaces = {}
         self.sessions = {}
+        guard = weakref.WeakMethod(self._hardware_test_guard)
+        self.project_tests = ProjectTestRunner(
+            self, hardware_guard=lambda address: guard()(address) if guard() else "Window closed.",
+        )
+        controller.project_tests = weakref.proxy(self.project_tests)
+        self.project_tests.finished.connect(self._project_tests_finished)
         self.selected_device_id = None
         self._pending_device = None
         self._page_mode = "connections"
         self._allow_close = False
         self._closing = False
         self.setWindowTitle("NodeLink")
+        self.setWindowIcon(app_icon())
         self.resize(1120, 720)
         self.setMinimumSize(860, 560)
 
         root = QWidget(self)
         self.sidebar = DeviceSidebar(root)
         content = QWidget(root)
-        self.device_title = QLabel("Connect a device", content)
+        self.context_header = QWidget(content)
+        self.context_header.hide()
+        self.device_title = QLabel("", self.context_header)
         self.device_title.setObjectName("contextTitle")
-        self.connection_status = QLabel("No device selected", content)
+        self.connection_status = QLabel("No device selected", self.context_header)
         self.connection_status.setObjectName("connectionStatus")
         self.connection_status.hide()
-        header = QHBoxLayout()
+        header = QHBoxLayout(self.context_header)
         header.setContentsMargins(30, 22, 30, 16)
         header.addWidget(self.device_title, 1)
         header.addWidget(self.connection_status)
@@ -53,6 +69,8 @@ class MainWindow(QMainWindow):
         self.pages = QStackedWidget(content)
         self.connections = ConnectionsPage(controller, self.pages)
         self.pages.addWidget(self.connections)
+        self.project_tests_page = ProjectTestsPanel(self.project_tests, self.pages)
+        self.pages.addWidget(self.project_tests_page)
         app = QApplication.instance()
         theme = preferences.theme if preferences is not None else app.property("nodelinkTheme") or "light"
         if preferences is not None and app.property("nodelinkTheme") != theme:
@@ -63,7 +81,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addLayout(header)
+        layout.addWidget(self.context_header)
         layout.addWidget(self.tabs)
         layout.addWidget(self.pages, 1)
         shell = QHBoxLayout(root)
@@ -72,12 +90,14 @@ class MainWindow(QMainWindow):
         shell.addWidget(self.sidebar)
         shell.addWidget(content, 1)
         self.setCentralWidget(root)
+        self.statusBar().setSizeGripEnabled(False)
         self.statusBar().showMessage("Ready — connect a board to begin")
 
         self.tabs.currentChanged.connect(self._tab_changed)
         self.sidebar.selection_changed.connect(self.select_device)
         self.sidebar.connect_requested.connect(self.show_connections)
         self.sidebar.settings_requested.connect(self.show_settings)
+        self.sidebar.tests_requested.connect(self.show_project_tests)
         self.sidebar.reconnect_requested.connect(self._reconnect)
         self.sidebar.disconnect_requested.connect(controller.disconnect_device)
         self.connections.connect_requested.connect(self._connect)
@@ -97,23 +117,51 @@ class MainWindow(QMainWindow):
                 self.sidebar.select_device(next(iter(self.known_devices)))
                 self.show_connections()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        apply_native_window_style(self)
+
     @Slot()
     def show_connections(self):
         self._page_mode = "connections"
+        self.context_header.hide()
         self.tabs.hide()
         self.pages.setCurrentWidget(self.connections)
-        self.device_title.setText("Connect a device")
+        self.device_title.setText("")
         self.connection_status.hide()
         self.sidebar.settings_button.setChecked(False)
 
     @Slot()
     def show_settings(self):
         self._page_mode = "settings"
+        self.context_header.show()
         self.tabs.hide()
         self.pages.setCurrentWidget(self.settings_page)
         self.device_title.setText("Settings")
         self.connection_status.hide()
         self.sidebar.settings_button.setChecked(True)
+
+    def _hardware_test_guard(self, address):
+        if any(info.status in (SessionStatus.CONNECTED, SessionStatus.CONNECTING,
+                               SessionStatus.DISCONNECTING) for info in self.sessions.values()):
+            return "Disconnect boards in NodeLink before running hardware tests."
+        return ""
+
+    @Slot()
+    def show_project_tests(self):
+        self._page_mode = "project_tests"
+        self.context_header.show()
+        self.tabs.hide()
+        self.device_title.setText("Automated tests")
+        self.connection_status.hide()
+        self.sidebar.settings_button.setChecked(False)
+        self.pages.setCurrentWidget(self.project_tests_page)
+        self.project_tests_page.refresh()
+
+    @Slot()
+    def _project_tests_finished(self):
+        if self._closing:
+            QTimer.singleShot(0, self.close)
 
     @Slot(str)
     def set_theme(self, theme):
@@ -156,7 +204,9 @@ class MainWindow(QMainWindow):
 
         if show_workspace:
             self._page_mode = "device" if available else "connections"
-        if self._page_mode == "settings":
+        if self._page_mode == "project_tests":
+            self.show_project_tests()
+        elif self._page_mode == "settings":
             self.show_settings()
         elif self._page_mode == "connections" or not available:
             self.show_connections()
@@ -178,6 +228,7 @@ class MainWindow(QMainWindow):
         page.set_feature(self.tabs.tabData(index))
         self.pages.setCurrentWidget(page)
         self.tabs.show()
+        self.context_header.show()
         self.device_title.setText(info.device.name)
         self.connection_status.setText(info.status.value)
         self.connection_status.setProperty("connected", info.status == SessionStatus.CONNECTED)
@@ -241,13 +292,14 @@ class MainWindow(QMainWindow):
                 self.sidebar.select_device(device_id)
         if self.selected_device_id == device_id:
             self._refresh_tabs(show_workspace=(
-                activate and info.status == SessionStatus.CONNECTED and self._page_mode != "settings"
+                activate and info.status == SessionStatus.CONNECTED and self._page_mode not in ("settings", "project_tests")
             ))
         if device_id == self._pending_device and info.status in (
             SessionStatus.CONNECTED, SessionStatus.DISCONNECTED, SessionStatus.FAILED
         ):
             self._pending_device = None
         self.statusBar().showMessage(f"{info.device.name}: {info.status.value}")
+        self.project_tests.changed.emit()
 
     @Slot(str, str, object)
     def on_state(self, device_id, profile_id, state):
@@ -283,6 +335,14 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self.close)
 
     def closeEvent(self, event):
+        if self.project_tests.active:
+            event.ignore()
+            self._closing = True
+            self.setEnabled(False)
+            self.project_tests.cancel()
+            if not self.controller.is_stopped:
+                self.controller.shutdown()
+            return
         if self._allow_close or self.controller.is_stopped:
             event.accept()
             return

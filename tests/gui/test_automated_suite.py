@@ -1,21 +1,13 @@
 import asyncio
-import csv
-from datetime import datetime, timezone
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtTest import QTest
 
 from nodelink.app import load_extensions
 from nodelink.core.contracts import SessionInfo, SessionStatus, TransportDefinition
-from nodelink.protocols.lumaseq import SequencerMode, SequencerState
-from nodelink.protocols.lumaseq_timing import LedTiming
 from nodelink.ui.controller import AppController
-from nodelink.ui.theme import apply_theme
+from nodelink.ui.project_test_runner import TestResult as ProjectResult
 from nodelink.ui.window import MainWindow
-from nodelink.verification.results import (
-    CheckResult, SuiteOptions, SuiteReport, SuiteUpdate, Verdict,
-)
+from nodelink.verification.results import SuiteOptions, Verdict
 from tests.fakes import FakeTransport
 from tests.gui.test_window import FakeController, qt_wait
 from tests.suite_fakes import SuiteTransport
@@ -35,21 +27,14 @@ def suite_window(qapp):
         qapp.processEvents()
 
 
-def attach(window, controller, device, timing=True):
+def attach(window, controller, device, timing=False):
     caps = {"lumaseq.state", "lumaseq.commands"}
     if timing:
         caps.add("lumaseq.timing")
     controller.session_changed.emit(SessionInfo(
         device, SessionStatus.CONNECTED, frozenset(caps), ("lumaseq",),
     ))
-    controller.state_changed.emit(
-        device.id, "lumaseq", SequencerState(SequencerMode.CHASE, True, 200, 1),
-    )
-    if timing:
-        controller.state_changed.emit(
-            device.id, "lumaseq.timing", LedTiming(1, True, 1, 1000),
-        )
-    return window.workspaces[device.id].panels["automated_tests"]
+    return window.workspaces[device.id].panels["automated_tests"].project_panel
 
 
 def open_suite(window, device_id):
@@ -61,118 +46,39 @@ def open_suite(window, device_id):
     raise AssertionError("Automated tests tab missing")
 
 
-def complete(controller, device, run_id="complete"):
-    now = datetime.now(timezone.utc)
-    report = SuiteReport(
-        run_id, device, now, now, SuiteOptions(),
-        (CheckResult("Chase / 100 ms", Verdict.PASS, "Timing verified.", 8, 0, 100, 100, 100, 100, 0),
-         CheckResult("Restore original settings", Verdict.PASS, "Settings confirmed.")),
-        SequencerState(SequencerMode.CHASE, True, 200, 1),
-    )
-    controller.verifications.record(SuiteUpdate(
-        device.id, run_id, "Completed", "Suite result: Pass", report.results, report,
-    ))
-    return report
-
-
-def test_run_and_cancel_target_selected_board_and_lock_only_its_controls(suite_window):
+@pytest.mark.parametrize("timing", [False, True])
+def test_pytest_run_is_available_without_timing_feedback_or_connection(suite_window, timing):
     window, controller = suite_window
-    a, b = FakeTransport().devices
-    a_panel = attach(window, controller, a)
-    b_panel = attach(window, controller, b)
-    open_suite(window, a.id)
-    a_panel.tolerance.setValue(12.5)
-    QTest.mouseClick(a_panel.run_button, Qt.MouseButton.LeftButton)
-    assert controller.calls[0][0:2] == ("verify", a.id)
-    assert controller.calls[0][2].tolerance_ms == 12.5
-    assert not a_panel.run_button.isEnabled()
-    assert not a_panel.tolerance.isEnabled()
-    a_controls = window.workspaces[a.id].panels["lumaseq"].controls
-    b_controls = window.workspaces[b.id].panels["lumaseq"].controls
-    assert not a_controls.start_button.isEnabled()
-    assert b_controls.start_button.isEnabled()
-    a_controls._start()
-    assert len(controller.calls) == 1
-    QTest.mouseClick(a_panel.cancel_button, Qt.MouseButton.LeftButton)
-    assert controller.calls[-1] == ("cancel_verify", a.id)
-    update = controller.verifications.latest(a.id)
-    controller.verifications.record(SuiteUpdate(a.id, update.run_id, "Restoring", "Restoring"))
-    assert not a_panel.cancel_button.isEnabled()
-    assert not a_controls.start_button.isEnabled()
-    complete(controller, a, update.run_id)
-    assert a_controls.start_button.isEnabled()
-    assert a_panel.run_button.isEnabled()
-    assert a_panel.export_button.isEnabled()
-    assert b_panel.table.rowCount() == 0
-
-
-def test_results_survive_disconnect_and_workspace_recreation(suite_window, tmp_path):
-    window, controller = suite_window
-    a = FakeTransport().devices[0]
-    panel = attach(window, controller, a)
-    report = complete(controller, a)
-    open_suite(window, a.id)
-    controller.session_changed.emit(SessionInfo(a, SessionStatus.DISCONNECTED))
-    assert window.tabs.tabText(window.tabs.currentIndex()) == "Automated tests"
-    assert not panel.run_button.isEnabled()
-    assert panel.export_button.isEnabled()
-    assert panel.export_to(tmp_path / "offline.csv")
-    reopened = attach(window, controller, a)
-    assert reopened is not panel
-    assert reopened.table.rowCount() == 2
-    assert reopened.table.item(0, 1).text() == "Pass"
-    assert controller.verifications.latest(a.id).report == report
-
-
-def test_legacy_firmware_explains_requirement_without_disabling_manual_controls(suite_window):
-    window, controller = suite_window
-    a = FakeTransport().devices[0]
-    panel = attach(window, controller, a, timing=False)
-    assert not panel.run_button.isEnabled()
-    assert "LED timing" in panel.readiness.text()
-    assert window.workspaces[a.id].panels["lumaseq"].controls.start_button.isEnabled()
+    device = FakeTransport().devices[0]
+    panel = attach(window, controller, device, timing)
+    open_suite(window, device.id)
+    assert panel.isVisible()
+    assert panel.runner == window.project_tests
+    assert panel.mode_combo.currentData() == "all"
+    assert panel.run_button.isEnabled()
+    controller.session_changed.emit(SessionInfo(device, SessionStatus.DISCONNECTED))
+    assert panel.run_button.isEnabled()
     assert controller.calls == []
 
 
-def test_export_snapshot_cancel_and_write_errors(suite_window, tmp_path, monkeypatch):
-    from nodelink.features.automated_tests import QFileDialog
+def test_pytest_results_are_shared_with_sidebar_and_survive_workspace_recreation(suite_window):
     window, controller = suite_window
-    a = FakeTransport().devices[0]
-    panel = attach(window, controller, a)
-    complete(controller, a)
-    path = tmp_path / "report"
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(path), ""))
-    QTest.mouseClick(panel.export_button, Qt.MouseButton.LeftButton)
-    with path.with_suffix(".csv").open(encoding="utf-8-sig", newline="") as stream:
-        rows = list(csv.DictReader(stream))
-    assert len(rows) == 2
-    assert rows[0]["device_id"] == a.id
-    assert rows[0]["overall"] == "Pass"
-    feedback = panel.feedback.text()
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: ("", ""))
-    panel.choose_export()
-    assert panel.feedback.text() == feedback
-    assert not panel.export_to(tmp_path / "missing" / "bad.csv")
-    assert "Could not export" in panel.feedback.text()
-    assert panel.table.rowCount() == 2
-
-
-@pytest.mark.parametrize("theme", ["light", "dark"])
-def test_completed_results_render_in_both_themes_and_compact_window(qapp, suite_window, theme):
-    window, controller = suite_window
-    old_theme = qapp.property("nodelinkTheme") or "light"
-    try:
-        a = FakeTransport().devices[0]
-        panel = attach(window, controller, a)
-        complete(controller, a)
-        open_suite(window, a.id)
-        apply_theme(qapp, theme)
-        window.resize(860, 560)
-        qapp.processEvents()
-        assert not window.grab().isNull()
-        assert panel.table.horizontalScrollBar().maximum() == 0
-    finally:
-        apply_theme(qapp, old_theme)
+    device = FakeTransport().devices[0]
+    panel = attach(window, controller, device)
+    runner = window.project_tests
+    runner.results = [ProjectResult("example.test_pass", "Passed", "0.01")]
+    runner.status = "Completed: 1 passed"
+    runner.changed.emit()
+    open_suite(window, device.id)
+    assert panel.table.rowCount() == 1
+    window.show_project_tests()
+    assert window.project_tests_page.table.rowCount() == 1
+    controller.session_changed.emit(SessionInfo(device, SessionStatus.DISCONNECTED))
+    reopened = attach(window, controller, device)
+    assert reopened is not panel
+    assert reopened.table.item(0, 1).text() == "Passed"
+    assert reopened.export_button.isEnabled()
+    assert reopened.run_button.isEnabled()
 
 
 def test_actual_worker_completes_default_suite_and_keeps_background_navigation(qapp):
@@ -182,20 +88,20 @@ def test_actual_worker_completes_default_suite_and_keeps_background_navigation(q
     window = MainWindow(controller, features)
     window.show()
     gate = asyncio.Event()
+    received = set()
+    controller.state_changed.connect(lambda device, profile, state: received.add((device, profile)))
     try:
         controller.scan()
         qt_wait(lambda: window.connections.device_combo.count() == 2)
         controller.connect_device("fake:a")
         controller.connect_device("fake:b")
         qt_wait(lambda: all(
-            device_id in window.workspaces and
-            window.workspaces[device_id].panels["automated_tests"].run_button.isEnabled()
+            (device_id, "lumaseq") in received and (device_id, "lumaseq.timing") in received
             for device_id in ("fake:a", "fake:b")
         ))
         transport.connections["fake:a"].gate = gate
         open_suite(window, "fake:a")
-        panel = window.workspaces["fake:a"].panels["automated_tests"]
-        QTest.mouseClick(panel.run_button, Qt.MouseButton.LeftButton)
+        controller.start_verification("fake:a", SuiteOptions())
         qt_wait(lambda: transport.connections["fake:a"].interval == 100
                 and transport.connections["fake:a"].running)
         assert not window.workspaces["fake:a"].panels["lumaseq"].controls.start_button.isEnabled()
@@ -207,7 +113,6 @@ def test_actual_worker_completes_default_suite_and_keeps_background_navigation(q
         assert report.verdict == "Pass"
         assert len(report.results) == 8
         assert window.pages.currentWidget() is window.settings_page
-        assert panel.table.rowCount() == 8
         connection = transport.connections["fake:a"]
         assert (connection.mode, connection.running, connection.interval) == connection.original
         assert transport.connections["fake:b"].writes == []
@@ -226,11 +131,13 @@ def test_window_close_restores_active_suite_before_disconnecting(qapp):
     window = MainWindow(controller, features)
     window.show()
     gate = asyncio.Event()
+    received = set()
+    controller.state_changed.connect(lambda device, profile, state: received.add((device, profile)))
     controller.scan()
     qt_wait(lambda: window.connections.device_combo.count() == 2)
     controller.connect_device("fake:a")
-    qt_wait(lambda: "fake:a" in window.workspaces
-            and window.workspaces["fake:a"].panels["automated_tests"].run_button.isEnabled())
+    qt_wait(lambda: ("fake:a", "lumaseq") in received
+            and ("fake:a", "lumaseq.timing") in received)
     connection = transport.connections["fake:a"]
     connection.gate = gate
     try:

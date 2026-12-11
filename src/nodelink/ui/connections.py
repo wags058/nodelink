@@ -1,9 +1,10 @@
 """A discovery page; saved and connected devices live in the sidebar."""
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QComboBox, QCompleter, QFrame, QHBoxLayout, QLabel, QPushButton,
-    QSizePolicy, QVBoxLayout, QWidget,
+    QGraphicsDropShadowEffect, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from nodelink.core.contracts import SessionStatus
@@ -22,27 +23,33 @@ class ConnectionsPage(QWidget):
 
         title = QLabel("Connect a device", self)
         title.setObjectName("pageTitle")
-        description = QLabel(
-            "Find a nearby board and connect to it.\n"
-            "Connected and remembered boards stay in the sidebar.", self
-        )
-        description.setObjectName("muted")
-        description.setWordWrap(True)
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         card = QFrame(self)
-        card.setObjectName("card")
+        card.setObjectName("discoveryCard")
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        shadow = QGraphicsDropShadowEffect(card)
+        shadow.setBlurRadius(32)
+        shadow.setOffset(0, 6)
+        shadow.setColor(QColor(0, 0, 0, 42))
+        card.setGraphicsEffect(shadow)
         card.setMaximumWidth(720)
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(28, 26, 28, 28)
         card_layout.setSpacing(16)
-        card_title = QLabel("Nearby devices", card)
-        card_title.setObjectName("cardTitle")
         self.scan_button = QPushButton("Scan for devices", card)
         self.scan_button.setObjectName("primary")
         self.scan_button.clicked.connect(self._scan)
+        self.scan_button.setMinimumWidth(150)
+        self.connect_button = QPushButton("Connect", card)
+        self.connect_button.setObjectName("primary")
+        self.connect_button.setMinimumWidth(150)
+        self.connect_button.clicked.connect(self._connect)
         heading = QHBoxLayout()
-        heading.addWidget(card_title)
+        heading.setSpacing(12)
         heading.addStretch()
         heading.addWidget(self.scan_button)
+        heading.addWidget(self.connect_button)
+        heading.addStretch()
         self.device_combo = QComboBox(card)
         self.device_combo.setEditable(True)
         self.device_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
@@ -63,40 +70,30 @@ class ConnectionsPage(QWidget):
         self.selection_note.setObjectName("muted")
         self.selection_note.setWordWrap(True)
         self.selection_note.hide()
-        self.summary = QLabel("Ready to scan for Bluetooth LE devices.", card)
+        self.summary = QLabel("", card)
         self.summary.setObjectName("muted")
         self.summary.setWordWrap(True)
-        self.connect_button = QPushButton("Connect", card)
-        self.connect_button.setObjectName("primary")
-        self.connect_button.clicked.connect(self._connect)
-        actions = QHBoxLayout()
-        actions.addStretch()
-        actions.addWidget(self.connect_button)
+        self.summary.hide()
         card_layout.addLayout(heading)
         card_layout.addWidget(self.device_combo)
         card_layout.addWidget(self.selection_note)
         card_layout.addWidget(self.summary)
-        card_layout.addLayout(actions)
         self.error_label = QLabel(self)
         self.error_label.setObjectName("errorMessage")
         self.error_label.setWordWrap(True)
         self.error_label.hide()
-        note = QLabel(
-            "Select a connected board on the left to view its information.\n"
-            "Its compatible features appear as tabs across the top.", self
-        )
-        note.setObjectName("muted")
-        note.setWordWrap(True)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 30, 32, 28)
         layout.setSpacing(18)
+        layout.addStretch(1)
         layout.addWidget(title)
-        layout.addWidget(description)
-        layout.addSpacing(8)
-        layout.addWidget(card)
+        card_row = QHBoxLayout()
+        card_row.addStretch(1)
+        card_row.addWidget(card, 8)
+        card_row.addStretch(1)
+        layout.addLayout(card_row)
         layout.addWidget(self.error_label)
-        layout.addWidget(note)
-        layout.addStretch()
+        layout.addStretch(1)
         self._update_actions()
 
     def selected_device_id(self):
@@ -126,6 +123,7 @@ class ConnectionsPage(QWidget):
         index = self.device_combo.findData(selected) if selected else 0
         self.device_combo.setCurrentIndex(index if self.device_combo.count() else -1)
         self.device_combo.blockSignals(False)
+        self.summary.show()
         self.summary.setText(
             f"{len(devices)} device(s) found. Select one from the dropdown."
             if devices else "No devices found. Check that the board is advertising and scan again."
@@ -141,6 +139,7 @@ class ConnectionsPage(QWidget):
         self.scan_button.setEnabled(not active)
         self.scan_button.setText("Scanning…" if active else "Scan for devices")
         if active:
+            self.summary.show()
             self.summary.setText("Looking for nearby Bluetooth LE devices…")
         elif self._open_results:
             self._open_results = False

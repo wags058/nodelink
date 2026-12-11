@@ -5,7 +5,7 @@ from PySide6.QtCore import QObject, Qt, Signal, QCoreApplication
 from PySide6.QtTest import QTest
 
 from nodelink.app import load_extensions
-from nodelink.core.contracts import SessionInfo, SessionStatus, TransportDefinition
+from nodelink.core.contracts import DeviceInfo, SessionInfo, SessionStatus, TransportDefinition
 from nodelink.ui.preferences import DeviceStore
 from PySide6.QtCore import QSettings
 from nodelink.protocols.lumaseq import SequencerMode, SequencerState
@@ -143,6 +143,7 @@ def test_real_qt_worker_bridge_scans_connects_and_stops(qapp):
             window.connections.device_combo.count() == 2
             and window.connections.scan_button.isEnabled()
         ))
+        assert window.connections.device_combo.view().isVisible()
         window.connections.device_combo.hidePopup()
         QTest.mouseClick(window.connections.connect_button, Qt.MouseButton.LeftButton)
         qt_wait(lambda: (
@@ -199,7 +200,7 @@ def test_sidebar_selection_and_feature_tabs_follow_one_board(qapp):
                 device, SessionStatus.CONNECTED, capabilities, ("lumaseq",)
             ))
         window.select_device(b.id)
-        assert window.sidebar.device_combo.currentData() == b.id
+        assert window.sidebar.selected_device_id() == b.id
         window.tabs.setCurrentIndex(1)
         assert window.tabs.tabText(1) == "LumaSeq"
         assert window.pages.currentWidget() is window.workspaces[b.id]
@@ -207,7 +208,7 @@ def test_sidebar_selection_and_feature_tabs_follow_one_board(qapp):
         assert window.pages.currentWidget() is window.connections
         assert window.sessions[b.id].status == SessionStatus.CONNECTED
 
-        window.sidebar.device_combo.setCurrentIndex(0)
+        window.sidebar.device_list.setCurrentRow(0)
         assert window.selected_device_id == a.id
         assert window.sidebar.device_list.currentRow() == 0
         assert window.tabs.tabText(window.tabs.currentIndex()) == "Overview"
@@ -346,6 +347,47 @@ def test_add_device_opens_discovery_and_clicking_selected_board_returns(qapp):
         window.tabs.setCurrentIndex(0)
         assert window.tabs.tabText(0) == "Overview"
         assert window.workspaces[a.id].current_feature == "overview"
+    finally:
+        window.close()
+        qapp.processEvents()
+
+
+def test_sidebar_scrollbar_appears_only_for_overflow_and_updates_preserve_position(qapp):
+    controller = FakeController()
+    window = MainWindow(controller, load_extensions()[2])
+    window.resize(860, 560)
+    devices = [DeviceInfo(f"fake:{index:02}", f"Board {index:02}", f"ADDRESS-{index:02}", "fake")
+               for index in range(10)]
+    try:
+        window.show()
+        controller.session_changed.emit(SessionInfo(devices[0], SessionStatus.CONNECTED))
+        qapp.processEvents()
+        device_list = window.sidebar.device_list
+        scrollbar = device_list.verticalScrollBar()
+        assert not scrollbar.isVisible()
+        for device in devices[1:]:
+            controller.session_changed.emit(SessionInfo(device, SessionStatus.CONNECTED))
+        qapp.processEvents()
+        assert scrollbar.isVisible()
+        assert scrollbar.maximum() > 0
+        scrollbar.setValue(scrollbar.maximum())
+        qapp.processEvents()
+        previous_scroll = scrollbar.value()
+        selected = window.sidebar.selected_device_id()
+
+        controller.session_changed.emit(SessionInfo(devices[1], SessionStatus.DISCONNECTED))
+        qapp.processEvents()
+        assert scrollbar.value() == previous_scroll
+        assert window.sidebar.selected_device_id() == selected
+
+        item = device_list.item(device_list.count() - 1)
+        QTest.mouseClick(device_list.viewport(), Qt.MouseButton.LeftButton,
+                         pos=device_list.visualItemRect(item).center())
+        assert window.selected_device_id == devices[-1].id
+        assert window.pages.currentWidget() is window.workspaces[devices[-1].id]
+        QTest.mouseClick(window.sidebar.disconnect_button, Qt.MouseButton.LeftButton)
+        assert controller.calls[-1] == ("disconnect", devices[-1].id)
+        assert window.sidebar.settings_button.isVisible()
     finally:
         window.close()
         qapp.processEvents()
