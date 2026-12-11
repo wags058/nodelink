@@ -29,12 +29,16 @@ class BleConnection:
             for characteristic in service.characteristics
         )
 
+    @property
+    def max_write_size(self):
+        return max(20, min(244, self._client.mtu_size - 3))
+
     async def open(self):
         await self._client.connect()
 
     async def close(self):
-        if self._client.is_connected:
-            await self._client.disconnect()
+        # WinRT GATT objects must be disposed even after a remote reboot.
+        await self._client.disconnect()
 
     async def read(self, channel):
         return bytes(await self._client.read_gatt_char(channel, use_cached=False))
@@ -43,6 +47,14 @@ class BleConnection:
         await self._client.start_notify(
             channel, lambda characteristic, data: callback(bytes(data))
         )
+
+    async def prepare_firmware(self):
+        import sys
+        if sys.platform != "darwin":
+            await self._client.pair()
+
+    async def write_unacknowledged(self, channel, payload):
+        await self._client.write_gatt_char(channel, payload, response=False)
 
     async def write(self, channel, payload):
         await self._client.write_gatt_char(channel, payload, response=True)

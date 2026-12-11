@@ -109,7 +109,7 @@ def test_live_view_updates_and_reconnect_keeps_history(diagnostic_window):
     qt_wait(lambda: panel.model.rowCount() == 1)
     controller.session_changed.emit(SessionInfo(a, SessionStatus.DISCONNECTED))
     record(controller, a.id, "Disconnected", "Connection")
-    assert window.tabs.count() == 2
+    assert [window.tabs.tabData(i) for i in range(window.tabs.count())] == ["diagnostics"]
     assert window.tabs.tabText(window.tabs.currentIndex()) == "Diagnostics"
     assert window.pages.currentWidget() is window.workspaces[a.id]
     qt_wait(lambda: panel.model.rowCount() == 2)

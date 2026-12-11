@@ -169,7 +169,8 @@ class DeviceHub:
 
                 self._receivers[device.id][profile.id] = receive
                 try:
-                    await connection.subscribe(profile.state_channel, receive)
+                    if profile.notify:
+                        await connection.subscribe(profile.state_channel, receive)
                     receive(await connection.read(profile.state_channel))
                 except Exception as exc:
                     if profile.fatal_state_errors:
@@ -234,7 +235,7 @@ class DeviceHub:
     def _check_owner(self, device_id, owner):
         claimed = self._command_owners.get(device_id)
         if claimed is not owner:
-            raise RuntimeError("Automated tests own this board; wait for settings restoration.")
+            raise RuntimeError("An automated operation owns this board; wait for it to finish.")
 
     async def claim_commands(self, device_id, owner):
         if owner is None:

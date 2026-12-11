@@ -34,16 +34,11 @@ def attach(window, controller, device, timing=False):
     controller.session_changed.emit(SessionInfo(
         device, SessionStatus.CONNECTED, frozenset(caps), ("lumaseq",),
     ))
-    return window.workspaces[device.id].panels["automated_tests"].project_panel
+    return window.project_tests_page
 
 
 def open_suite(window, device_id):
-    window.select_device(device_id)
-    for index in range(window.tabs.count()):
-        if window.tabs.tabData(index) == "automated_tests":
-            window.tabs.setCurrentIndex(index)
-            return
-    raise AssertionError("Automated tests tab missing")
+    window.show_project_tests()
 
 
 @pytest.mark.parametrize("timing", [False, True])
@@ -75,7 +70,7 @@ def test_pytest_results_are_shared_with_sidebar_and_survive_workspace_recreation
     assert window.project_tests_page.table.rowCount() == 1
     controller.session_changed.emit(SessionInfo(device, SessionStatus.DISCONNECTED))
     reopened = attach(window, controller, device)
-    assert reopened is not panel
+    assert reopened is panel
     assert reopened.table.item(0, 1).text() == "Passed"
     assert reopened.export_button.isEnabled()
     assert reopened.run_button.isEnabled()

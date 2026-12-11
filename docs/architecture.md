@@ -274,3 +274,26 @@ recordings and terminates child processes.
 features/ai_lab.py implements five workflow pages; _ai_charts.py draws the plots
 with Qt. Models remain PC-side. See [AI Lab](ai-lab.md) for the data contract,
 threshold calibration, evaluation limits, and notebook workflow.
+
+## Firmware operations
+
+FirmwareManager runs on the existing connection worker and claims the selected
+board command channel. Its GUI-thread FirmwareStore retains progress and logs
+across reboot-driven workspace recreation. SmpClient frames CBOR requests over
+that connection, follows reported upload offsets, and uses image hashes for
+post-boot confirmation. Host package digests are integrity checks; MCUboot
+verifies ECDSA signatures before boot. DeviceProfile.notify allows read-only
+firmware identity without a notification subscription.
+
+WiredFlasher runs Nordic tooling in a separate process. It validates package
+and chip identity, uses an explicitly selected probe, and verifies programming.
+Firmware operations coordinate disconnect, application close, and hardware
+tests. BLE backend cleanup is unconditional after remote disconnect, because
+WinRT service handles require explicit disposal even when no link remains.
+
+ReleaseDownloads performs GitHub metadata checks and package downloads in child
+processes. Authentication reuses existing GitHub credentials without prompting
+or persisting tokens. Firmware panels remain responsive and trigger the existing
+FirmwareManager only after package integrity/version checks complete. Update
+state is device-scoped; J-Link uses its own download state. Global pytest
+navigation has a single sidebar page and no per-board feature plugin.

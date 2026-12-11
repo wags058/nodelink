@@ -9,6 +9,9 @@ from PySide6.QtWidgets import (
 )
 
 from nodelink.core.contracts import SessionInfo, SessionStatus
+from nodelink.ui.releases import ReleaseDownloads
+from nodelink.ui.firmware import WiredFlasher
+from nodelink.ui.firmware_tools import FirmwareToolsPage
 from nodelink.ui.connections import ConnectionsPage
 from nodelink.ui.branding import app_icon
 from nodelink.ui.ai import AiStore
@@ -32,6 +35,8 @@ class MainWindow(QMainWindow):
         self.known_devices = {}
         self.workspaces = {}
         self.sessions = {}
+        self.releases = ReleaseDownloads(self)
+        controller.releases = weakref.proxy(self.releases)
         self.ai = AiStore(self)
         controller.ai = weakref.proxy(self.ai)
         controller.session_changed.connect(self.ai.on_session)
@@ -42,6 +47,9 @@ class MainWindow(QMainWindow):
         )
         controller.project_tests = weakref.proxy(self.project_tests)
         self.project_tests.finished.connect(self._project_tests_finished)
+        wired_guard = weakref.WeakMethod(self._wired_guard)
+        self.wired = WiredFlasher(self, guard=lambda: wired_guard()() if wired_guard() else "Window closed.")
+        controller.wired = weakref.proxy(self.wired)
         self.selected_device_id = None
         self._pending_device = None
         self._page_mode = "connections"
@@ -80,7 +88,9 @@ class MainWindow(QMainWindow):
         theme = preferences.theme if preferences is not None else app.property("nodelinkTheme") or "light"
         if preferences is not None and app.property("nodelinkTheme") != theme:
             apply_theme(app, theme)
-        self.settings_page = SettingsPage(theme, self.pages)
+        self.firmware_tools = FirmwareToolsPage(self.wired, self.releases, self.pages)
+        self.pages.addWidget(self.firmware_tools)
+        self.settings_page = SettingsPage(theme, self.pages, releases=self.releases)
         self.pages.addWidget(self.settings_page)
         self.settings_page.theme_selected.connect(self.set_theme)
         layout = QVBoxLayout(content)
@@ -102,6 +112,7 @@ class MainWindow(QMainWindow):
         self.sidebar.selection_changed.connect(self.select_device)
         self.sidebar.connect_requested.connect(self.show_connections)
         self.sidebar.settings_requested.connect(self.show_settings)
+        self.sidebar.firmware_requested.connect(self.show_firmware_tools)
         self.sidebar.tests_requested.connect(self.show_project_tests)
         self.sidebar.reconnect_requested.connect(self._reconnect)
         self.sidebar.disconnect_requested.connect(controller.disconnect_device)
@@ -146,7 +157,27 @@ class MainWindow(QMainWindow):
         self.connection_status.hide()
         self.sidebar.settings_button.setChecked(True)
 
+    def _wired_guard(self):
+        if any(info.status in (SessionStatus.CONNECTED, SessionStatus.CONNECTING, SessionStatus.DISCONNECTING)
+               for info in self.sessions.values()):
+            return "Disconnect boards in NodeLink before using the debug probe."
+        if self.project_tests.active or any(s.active for s in self.controller.firmware.states.values()):
+            return "Wait for automated tests or firmware updates to finish."
+        return ""
+
+    @Slot()
+    def show_firmware_tools(self):
+        self._page_mode = "firmware_tools"
+        self.context_header.show()
+        self.tabs.hide()
+        self.device_title.setText("J-Link Firmware")
+        self.connection_status.hide()
+        self.sidebar.settings_button.setChecked(False)
+        self.pages.setCurrentWidget(self.firmware_tools)
+
     def _hardware_test_guard(self, address):
+        if self.wired.active or any(s.active for s in self.controller.firmware.states.values()):
+            return "Wait for firmware operations to finish before running hardware tests."
         if any(info.status in (SessionStatus.CONNECTED, SessionStatus.CONNECTING,
                                SessionStatus.DISCONNECTING) for info in self.sessions.values()):
             return "Disconnect boards in NodeLink before running hardware tests."
@@ -195,7 +226,7 @@ class MainWindow(QMainWindow):
         available = page.features if page else []
         if not connected:
             available = [(key, title) for key, title in available
-                         if key in ("diagnostics", "automated_tests", "ai_lab")]
+                         if key in ("diagnostics", "ai_lab", "firmware")]
         if available:
             for feature_id, title in available:
                 index = self.tabs.addTab(title)
@@ -209,7 +240,9 @@ class MainWindow(QMainWindow):
 
         if show_workspace:
             self._page_mode = "device" if available else "connections"
-        if self._page_mode == "project_tests":
+        if self._page_mode == "firmware_tools":
+            self.show_firmware_tools()
+        elif self._page_mode == "project_tests":
             self.show_project_tests()
         elif self._page_mode == "settings":
             self.show_settings()
@@ -226,7 +259,7 @@ class MainWindow(QMainWindow):
         info = self.sessions.get(self.selected_device_id)
         if page is None or info is None:
             return
-        if info.status != SessionStatus.CONNECTED and self.tabs.tabData(index) not in ("diagnostics", "automated_tests", "ai_lab"):
+        if info.status != SessionStatus.CONNECTED and self.tabs.tabData(index) not in ("diagnostics", "ai_lab", "firmware"):
             return
         self._page_mode = "device"
         self.sidebar.settings_button.setChecked(False)
@@ -297,7 +330,7 @@ class MainWindow(QMainWindow):
                 self.sidebar.select_device(device_id)
         if self.selected_device_id == device_id:
             self._refresh_tabs(show_workspace=(
-                activate and info.status == SessionStatus.CONNECTED and self._page_mode not in ("settings", "project_tests")
+                activate and info.status == SessionStatus.CONNECTED and self._page_mode not in ("settings", "project_tests", "firmware_tools")
             ))
         if device_id == self._pending_device and info.status in (
             SessionStatus.CONNECTED, SessionStatus.DISCONNECTED, SessionStatus.FAILED
@@ -340,6 +373,11 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self.close)
 
     def closeEvent(self, event):
+        if self.wired.active or any(s.active for s in self.controller.firmware.states.values()):
+            event.ignore()
+            self.statusBar().showMessage("Finish or cancel the firmware operation before closing NodeLink.")
+            return
+        self.releases.shutdown()
         self.ai.shutdown()
         if self.project_tests.active:
             event.ignore()

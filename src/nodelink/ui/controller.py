@@ -8,12 +8,16 @@ from uuid import uuid4
 from PySide6.QtCore import QObject, Signal, Slot
 
 from nodelink.core.hub import DeviceHub, HubEvents
+from nodelink.firmware.manager import FirmwareManager
+from nodelink.ui.firmware import FirmwareStore
+
 from nodelink.ui.diagnostics import DiagnosticsStore
 from nodelink.ui.verification import VerificationStore
 from nodelink.verification.runner import VerificationManager
 
 
 class AppController(QObject):
+    firmware_event = Signal(object)
     devices_found = Signal(object)
     session_changed = Signal(object)
     state_changed = Signal(str, str, object)
@@ -25,6 +29,11 @@ class AppController(QObject):
 
     def __init__(self, transports, profiles, parent=None):
         super().__init__(parent)
+        self.firmware = FirmwareStore(self)
+        self.firmware_event.connect(self.firmware.record)
+        self.session_changed.connect(self.firmware.on_session)
+        self.state_changed.connect(self.firmware.on_state)
+        self._firmware = None
         self.diagnostics = DiagnosticsStore(self)
         self.diagnostic_event.connect(self.diagnostics.record)
         self.verifications = VerificationStore(self)
@@ -75,8 +84,10 @@ class AppController(QObject):
             events,
         )
         self._verifier = VerificationManager(self._hub, self.verification_event.emit)
+        self._firmware = FirmwareManager(self._hub, self.firmware_event.emit)
         self._ready.set()
         await self._stop.wait()
+        await self._firmware.close()
         await self._verifier.close()
         await self._hub.close()
 
@@ -101,14 +112,21 @@ class AppController(QObject):
 
     @Slot(str)
     def connect_device(self, device_id):
+        if self._wired_busy():
+            return
         self._submit(self._hub.connect(device_id))
 
     @Slot(object)
     def reconnect_device(self, device):
+        if self._wired_busy():
+            return
         self._submit(self._hub.reconnect(device))
 
     @Slot(str)
     def disconnect_device(self, device_id):
+        if self.firmware.state(device_id).active:
+            self.operation_failed.emit("Finish or cancel the firmware operation before disconnecting.")
+            return
         self._submit(self._disconnect_after_tests(device_id))
 
     async def _disconnect_after_tests(self, device_id):
@@ -135,6 +153,30 @@ class AppController(QObject):
     def send_commands(self, device_id, profile_id, payloads):
         packets = tuple(bytes(payload) for payload in payloads)
         self._submit(self._hub.send_commands(device_id, profile_id, packets))
+
+    def _wired_busy(self):
+        if getattr(self, "wired", None) is not None and self.wired.active:
+            self.operation_failed.emit("Wait for wired programming to finish before connecting.")
+            return True
+        return False
+
+    @Slot(str)
+    def inspect_firmware(self, device_id):
+        if not self._closing and self.firmware.begin(device_id):
+            self._submit(self._firmware.run(device_id))
+
+    @Slot(str, str)
+    def update_firmware(self, device_id, package_path):
+        if not self._closing and self.firmware.begin(device_id):
+            if getattr(self, "ai", None) is not None:
+                self.ai.stop_recording(device_id)
+                if self.ai.live_device == device_id:
+                    self.ai.stop_live()
+            self._submit(self._firmware.run(device_id, package_path))
+
+    @Slot(str)
+    def cancel_firmware(self, device_id):
+        self._submit(self._firmware.cancel(device_id))
 
     @Slot()
     def shutdown(self):

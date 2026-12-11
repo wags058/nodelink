@@ -229,3 +229,14 @@ or disconnecting one board does not broadcast that operation to the others.
 Two-board isolation is tested with simulated devices. The number of simultaneous
 physical BLE links and scanning while connected depend on the computer's Bluetooth
 adapter and operating system; more than one physical board has not yet been tested.
+
+## Firmware updates
+
+The **J-Link Firmware** sidebar tool programs the nRF54LM20B DK through
+its debugger USB port. The board-specific **Firmware** tab installs newer signed
+images over encrypted Bluetooth, reconnects, checks application health, and
+confirms the test image. See [firmware setup and updates](docs/firmware.md).
+
+Firmware updates now use **Check for updates** and **Update firmware**, with signed
+GitHub Release downloads from wags058/lumaseq. Logs and advanced J-Link options
+are collapsed. Automated tests are available only from the sidebar.

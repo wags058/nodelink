@@ -10,6 +10,7 @@ from nodelink.ui.preferences import DeviceStore
 from PySide6.QtCore import QSettings
 from nodelink.protocols.lumaseq import SequencerMode, SequencerState
 from nodelink.ui.controller import AppController
+from nodelink.ui.firmware import FirmwareStore
 from nodelink.ui.diagnostics import DiagnosticsStore
 from nodelink.ui.verification import VerificationStore
 from uuid import uuid4
@@ -30,6 +31,9 @@ class FakeController(QObject):
 
     def __init__(self):
         super().__init__()
+        self.firmware = FirmwareStore(self)
+        self.session_changed.connect(self.firmware.on_session)
+        self.state_changed.connect(self.firmware.on_state)
         self.diagnostics = DiagnosticsStore(self)
         self.diagnostic_event.connect(self.diagnostics.record)
         self.verifications = VerificationStore(self)

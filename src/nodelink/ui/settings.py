@@ -1,13 +1,13 @@
 """Global preferences, independent of connected boards and feature tabs."""
 
 from PySide6.QtCore import QSignalBlocker, Signal
-from PySide6.QtWidgets import QComboBox, QFormLayout, QFrame, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 
 class SettingsPage(QWidget):
     theme_selected = Signal(str)
 
-    def __init__(self, theme="light", parent=None):
+    def __init__(self, theme="light", parent=None, *, releases=None):
         super().__init__(parent)
         title = QLabel("Preferences", self)
         title.setObjectName("pageTitle")
@@ -42,6 +42,34 @@ class SettingsPage(QWidget):
         self.sections = QVBoxLayout()
         self.sections.setSpacing(18)
         self.sections.addWidget(appearance)
+        if releases is not None:
+            firmware = QFrame(self)
+            firmware.setObjectName("card")
+            firmware.setMaximumWidth(720)
+            section = QVBoxLayout(firmware)
+            section.setContentsMargins(26, 20, 26, 20)
+            heading = QLabel("Firmware updates", firmware)
+            heading.setObjectName("cardTitle")
+            source = QLineEdit(releases.repository, firmware)
+            source.setAccessibleName("Firmware GitHub repository")
+            save = QPushButton("Save", firmware)
+            row = QHBoxLayout()
+            row.addWidget(source, 1)
+            row.addWidget(save)
+            status = QLabel("Uses your existing GitHub sign-in.", firmware)
+            status.setObjectName("muted")
+            status.setWordWrap(True)
+            def save_repository():
+                try:
+                    releases.set_repository(source.text())
+                    status.setText("Update source saved.")
+                except ValueError as exc:
+                    status.setText(str(exc))
+            save.clicked.connect(save_repository)
+            section.addWidget(heading)
+            section.addLayout(row)
+            section.addWidget(status)
+            self.sections.addWidget(firmware)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 30, 32, 28)
         layout.setSpacing(18)

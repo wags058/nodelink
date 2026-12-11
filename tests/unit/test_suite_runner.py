@@ -77,7 +77,7 @@ def test_cancel_restores_settings_and_blocks_only_the_claimed_board():
         try:
             task = asyncio.create_task(manager.run("fake:a", OPTIONS, "run"))
             await wait_until(lambda: connection.running and connection.interval == 100)
-            with pytest.raises(RuntimeError, match="Automated tests"):
+            with pytest.raises(RuntimeError, match="automated operation"):
                 await hub.send_command("fake:a", "lumaseq", bytes([2, 0, 0]))
             await hub.send_command("fake:b", "lumaseq", bytes([2, 0, 0]))
             with pytest.raises(RuntimeError, match="already running"):

@@ -73,6 +73,8 @@ class DeviceProfile:
     fatal_state_errors: bool = True
     diagnose_update: Callable[[object, object | None], tuple[str, ...]] | None = None
 
+    notify: bool = True
+
     def matches(self, connection: Connection) -> bool:
         required = {self.state_channel}
         if self.command_channel is not None:
