@@ -147,3 +147,19 @@ profile and explicitly selected hardware tests.
 Ordinary software tests can run on Windows CI with `uv sync --locked` followed by
 `uv run pytest -q`. Physical-board jobs belong on a configured self-hosted runner
 with an explicit device inventory. Flashing should be a separate, intentional step.
+
+## Board Monitor checks
+
+Software checks cover the shared C/Python wire vector, signed units, validity
+bits, rejected packets, sequence rollover/reset, optional discovery, per-board
+isolation, initial read/notify delivery, stale and missing readings, reconnect,
+bounded history, hidden timers, both themes, and the real Qt worker bridge.
+
+The read-only hardware check requires updated firmware and one exact address:
+
+    uv run pytest tests/hardware/test_board_monitor_live.py -s --run-hardware --device YOUR_BOARD_ADDRESS
+
+It waits for three real samples with valid temperature, VDD, and board-received
+RSSI, checks advancing device timestamps/sequences, and closes its connection.
+It does not change LED playback. Like other hardware tests, it is skipped in
+ordinary software runs unless explicitly enabled.

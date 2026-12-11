@@ -242,3 +242,14 @@ logical identifiers without putting transport-specific code in feature widgets.
 Extension files are trusted application source, not downloaded third-party code.
 Helper modules inside an extension package should start with an underscore so
 discovery does not expect a FEATURE, PROFILE, or TRANSPORT export.
+
+## Board Monitor
+
+protocols/board_monitor.py validates a versioned 20-byte packet with independent
+validity bits and rollover-aware sequence ordering. profiles/board_monitor.py
+matches its separate BLE service and marks stream errors nonfatal.
+features/board_monitor.py owns per-board readings and bounded source-time history;
+_monitor_visuals.py paints theme-aware gauges and graphs without another plotting
+dependency. Values are never sourced from commands, PC advertisement RSSI, or
+simulated data in production. A visible-panel timer only tracks staleness;
+received samples drive the visuals. See [the contract](board-monitor-protocol.md).

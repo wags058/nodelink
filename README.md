@@ -80,6 +80,18 @@ board address and disconnected NodeLink connections so the test process can
 open its own Bluetooth connection. Export results you want to keep before
 closing the app.
 
+## Board Monitor
+
+Connect updated firmware and select **Board monitor**. It displays a live
+thermometer, supply-voltage dial, RSSI bars, and a 60-second graph for each.
+Every reading is measured and sent by the device: chip temperature, MCU VDD
+rather than USB voltage, and signal strength received by the board.
+
+Unavailable sensors display --. Missing updates become visibly stale after
+3.5 seconds; disconnect clears readings and history. The tab is discovered only
+when firmware exposes the optional telemetry service, so older boards retain
+their normal controls. See [the protocol and measurement details](docs/board-monitor-protocol.md).
+
 ## LED timing and legacy preview
 
 New firmware exposes a separate, versioned LED timing characteristic. NodeLink
