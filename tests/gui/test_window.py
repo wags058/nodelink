@@ -11,6 +11,8 @@ from PySide6.QtCore import QSettings
 from nodelink.protocols.lumaseq import SequencerMode, SequencerState
 from nodelink.ui.controller import AppController
 from nodelink.ui.diagnostics import DiagnosticsStore
+from nodelink.ui.verification import VerificationStore
+from uuid import uuid4
 from nodelink.ui.window import MainWindow
 from tests.fakes import FakeTransport
 
@@ -30,6 +32,7 @@ class FakeController(QObject):
         super().__init__()
         self.diagnostics = DiagnosticsStore(self)
         self.diagnostic_event.connect(self.diagnostics.record)
+        self.verifications = VerificationStore(self)
         self.is_stopped = False
         self.calls = []
 
@@ -50,6 +53,13 @@ class FakeController(QObject):
 
     def send_commands(self, device_id, profile_id, payloads):
         self.calls.append(("commands", device_id, profile_id, tuple(payloads)))
+
+    def start_verification(self, device_id, options):
+        if self.verifications.begin(device_id, uuid4().hex):
+            self.calls.append(("verify", device_id, options))
+
+    def cancel_verification(self, device_id):
+        self.calls.append(("cancel_verify", device_id))
 
     def shutdown(self):
         self.is_stopped = True

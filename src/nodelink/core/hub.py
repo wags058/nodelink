@@ -30,6 +30,10 @@ class DeviceHub:
         self._tasks: dict[str, asyncio.Task] = {}
         self._connections = {}
         self._command_locks = {}
+        self._command_owners = {}
+        self._listeners = {}
+        self._latest_states = {}
+        self._receivers = {}
         self._scanning = False
         self._scan_complete = asyncio.Event()
         self._scan_complete.set()
@@ -46,6 +50,8 @@ class DeviceHub:
         if info.error:
             self._diagnostic(info.device.id, "Error", info.error)
         self.events.session(info)
+        for listener in tuple(self._listeners.get(info.device.id, ())):
+            listener.on_session(info)
 
     async def scan(self):
         if self._scanning or self._closing:
@@ -112,6 +118,8 @@ class DeviceHub:
         loop = asyncio.get_running_loop()
         failures = []
         latest = {}
+        self._latest_states[device.id] = latest
+        self._receivers[device.id] = {}
 
         def disconnected():
             loop.call_soon_threadsafe(stop.set)
@@ -149,6 +157,8 @@ class DeviceHub:
                             latest[profile.id] = state
                             self._diagnostic(device.id, "State", str(state), profile.id)
                             self.events.state(device.id, profile.id, state)
+                            for listener in tuple(self._listeners.get(device.id, ())):
+                                listener.on_state(profile.id, state)
                     except Exception as exc:
                         message = f"{profile.title} state error: {exc}"
                         if profile.fatal_state_errors:
@@ -157,6 +167,7 @@ class DeviceHub:
                         else:
                             self._diagnostic(device.id, "Error", message, profile.id)
 
+                self._receivers[device.id][profile.id] = receive
                 try:
                     await connection.subscribe(profile.state_channel, receive)
                     receive(await connection.read(profile.state_channel))
@@ -183,6 +194,8 @@ class DeviceHub:
                     failures.append(f"Disconnect failed: {exc}")
             self._connections.pop(device.id, None)
             self._command_locks.pop(device.id, None)
+            self._latest_states.pop(device.id, None)
+            self._receivers.pop(device.id, None)
             self._tasks.pop(device.id, None)
             error = "; ".join(failures)
             status = SessionStatus.FAILED if error else SessionStatus.DISCONNECTED
@@ -205,13 +218,72 @@ class DeviceHub:
                     self.sessions[device_id].device, SessionStatus.DISCONNECTED
                 ))
 
-    async def send_command(self, device_id: str, profile_id: str, payload: bytes):
-        await self.send_commands(device_id, profile_id, (payload,))
+    def add_listener(self, device_id, listener):
+        self._listeners.setdefault(device_id, set()).add(listener)
 
-    async def send_commands(self, device_id: str, profile_id: str, payloads):
+    def remove_listener(self, device_id, listener):
+        listeners = self._listeners.get(device_id)
+        if listeners is not None:
+            listeners.discard(listener)
+            if not listeners:
+                self._listeners.pop(device_id, None)
+
+    def profile_state(self, device_id, profile_id):
+        return self._latest_states.get(device_id, {}).get(profile_id)
+
+    def _check_owner(self, device_id, owner):
+        claimed = self._command_owners.get(device_id)
+        if claimed is not owner:
+            raise RuntimeError("Automated tests own this board; wait for settings restoration.")
+
+    async def claim_commands(self, device_id, owner):
+        if owner is None:
+            raise ValueError("A command claim needs an owner token.")
+        if device_id in self._command_owners or self._closing:
+            raise RuntimeError("The board is busy or the application is closing.")
+        info = self.sessions.get(device_id)
+        connection = self._connections.get(device_id)
+        lock = self._command_locks.get(device_id)
+        if info is None or info.status != SessionStatus.CONNECTED or lock is None:
+            raise RuntimeError("The selected board is not connected.")
+        self._command_owners[device_id] = owner
+        try:
+            # Finish an in-flight manual batch before capturing original settings.
+            async with lock:
+                if (self._connections.get(device_id) is not connection
+                        or self.sessions[device_id].status != SessionStatus.CONNECTED):
+                    raise RuntimeError("The board disconnected before testing.")
+            return connection
+        except BaseException:
+            self.release_commands(device_id, owner)
+            raise
+
+    def release_commands(self, device_id, owner):
+        if self._command_owners.get(device_id) is owner:
+            self._command_owners.pop(device_id, None)
+
+    async def read_profile(self, device_id, profile_id, connection):
+        if (self._connections.get(device_id) is not connection
+                or self.sessions[device_id].status != SessionStatus.CONNECTED):
+            raise RuntimeError("The test connection is no longer active.")
+        receive = self._receivers.get(device_id, {}).get(profile_id)
+        if receive is None:
+            raise RuntimeError("The selected firmware profile is not ready.")
+        profile = next(item for item in self.profiles if item.id == profile_id)
+        payload = await connection.read(profile.state_channel)
+        # Raise decode errors to the caller instead of returning an old cached value.
+        state = profile.decode(payload)
+        receive(payload)
+        cached = self.profile_state(device_id, profile_id)
+        return state if cached is None else cached
+
+    async def send_command(self, device_id: str, profile_id: str, payload: bytes, *, owner=None):
+        await self.send_commands(device_id, profile_id, (payload,), owner=owner)
+
+    async def send_commands(self, device_id: str, profile_id: str, payloads, *, owner=None):
         """Log device-scoped errors while preserving command failure behavior."""
         try:
-            await self._send_commands(device_id, profile_id, payloads)
+            await self._send_commands(device_id, profile_id, payloads, owner=owner)
         except asyncio.CancelledError:
             self._diagnostic(device_id, "Error", "Command batch cancelled.", profile_id)
             raise
@@ -219,8 +291,9 @@ class DeviceHub:
             self._diagnostic(device_id, "Error", f"Command failed: {exc}", profile_id)
             raise
 
-    async def _send_commands(self, device_id: str, profile_id: str, payloads):
+    async def _send_commands(self, device_id: str, profile_id: str, payloads, *, owner=None):
         """Write a group in order without interleaving other commands to this board."""
+        self._check_owner(device_id, owner)
         packets = tuple(bytes(payload) for payload in payloads)
         info = self.sessions.get(device_id)
         connection = self._connections.get(device_id)
@@ -233,6 +306,7 @@ class DeviceHub:
         if profile.command_channel is None:
             raise ValueError("This profile does not accept commands.")
         async with lock:
+            self._check_owner(device_id, owner)
             for payload in packets:
                 if (self._closing or self._connections.get(device_id) is not connection
                         or self.sessions[device_id].status != SessionStatus.CONNECTED):

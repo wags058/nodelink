@@ -10,6 +10,7 @@ capabilities that board exposes.
 - A single main window with a persistent device sidebar.
 - A global Settings page with saved Light/Dark appearance modes.
 - Per-device Diagnostics with timestamped events, pause/clear, and CSV export.
+- Automated LumaSeq checks for playback, LED order, and timing, with CSV results.
 - Scan nearby BLE devices into a searchable results dropdown.
 - Connect, disconnect, and reconnect individual boards.
 - Remember successfully connected boards across application restarts.
@@ -53,7 +54,7 @@ a successful write is separate from the state subsequently reported by firmware.
 Each board keeps its own latest 1,000 events, including activity before opening
 the tab. History remains available after disconnects and failed connections, and
 continues across reconnects until NodeLink closes. Select an offline board in the
-sidebar to inspect its Diagnostics tab. Only Diagnostics is available offline.
+sidebar to inspect Diagnostics or retained Automated tests results while offline.
 
 **Pause view** freezes the displayed rows while recording continues. **Resume
 view** shows the latest retained events. **Clear log** clears only this board,
@@ -65,6 +66,42 @@ open are recorded but are not added to that export.
 History is held in memory; export a session you want to keep before closing
 NodeLink. Shared discovery failures remain on the connection page, since a
 general scan error cannot be attributed to a specific board.
+
+## Automated board tests
+
+Connect a timing-capable LumaSeq board and select **Automated tests**. Choose a
+maximum absolute timing error (default **+/-20 ms**) and click **Run suite**.
+Leave the board's physical buttons alone during the run.
+The settings card collapses when testing starts; **Test settings** reopens it.
+
+The suite verifies Stop/all-off, then Start and LED order for Chase and alternating
+pairs at **100, 500, and 1,000 ms**. Each pattern check captures eight reports
+and checks every adjacent reported step interval against the selected tolerance.
+Timing is measured from board uptime, not PC notification arrival time.
+It is verification of firmware-reported GPIO updates, not electrical pin measurement.
+
+Results are **Pass**, **Fail**, or **Inconclusive**. Missing reports, a timed-out
+capture, or an overflowing capture buffer prevent a clean pass. Observed incorrect
+LED order or out-of-tolerance intervals still fail even if other data is missing.
+A command/feedback failure aborts the remaining checks.
+
+Only the selected board's manual controls are locked. Other boards remain usable,
+and viewing other tabs or Settings does not stop a run. **Cancel** stops the run
+and attempts restoration. Disconnecting through NodeLink and closing the app wait
+for the same bounded restoration attempt before closing the connection.
+
+Original mode, speed, and running status are read before changes and restored
+after completion, cancellation, or an error. The suite confirms restoration using
+settings and LED feedback; it cannot restore exact LED phase. If the original link
+has disappeared, restoration is marked Inconclusive and no commands are sent to
+a replacement connection. A failed restoration is shown explicitly in the results.
+
+**Export CSV** saves per-check verdicts, sample/missing-report counts, timing
+statistics, tolerance, original settings, board identity, and run timestamps.
+The latest report remains available across disconnect/reconnect until NodeLink
+closes. Export reports you want to keep before closing. Starting another run
+replaces that board's previous report. Older firmware can still use manual
+controls, but needs LED timing support to enable **Run suite**.
 
 ## LED timing and legacy preview
 
@@ -141,8 +178,18 @@ NodeLink leaves the board's locally generated pattern running.
 
 ```powershell
 cd C:\git_projects\nodelink
-& ".\.venv\Scripts\python.exe" -m pytest -q
+uv run pytest tests
 ```
+
+Run from the repository root. **uv run pytest tests** selects NodeLink's
+project environment and dependencies automatically, without manual activation.
+For plain **pytest tests**, first activate the environment in that terminal:
+
+    .\.venv\Scripts\Activate.ps1
+    pytest tests
+
+A bare pytest command outside the active environment can select an unrelated
+global Python installation and fail to import NodeLink or its dependencies.
 
 Physical-board tests are skipped by default. They include a GUI control check
 that changes settings, tests reconnect, and restores the original mode, speed,

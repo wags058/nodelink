@@ -109,8 +109,8 @@ def test_live_view_updates_and_reconnect_keeps_history(diagnostic_window):
     qt_wait(lambda: panel.model.rowCount() == 1)
     controller.session_changed.emit(SessionInfo(a, SessionStatus.DISCONNECTED))
     record(controller, a.id, "Disconnected", "Connection")
-    assert window.tabs.count() == 1
-    assert window.tabs.tabText(0) == "Diagnostics"
+    assert window.tabs.count() == 2
+    assert window.tabs.tabText(window.tabs.currentIndex()) == "Diagnostics"
     assert window.pages.currentWidget() is window.workspaces[a.id]
     qt_wait(lambda: panel.model.rowCount() == 2)
     assert not window.connection_status.property("connected")
@@ -223,7 +223,7 @@ def test_worker_events_reach_gui_store_and_commands_are_not_optimistic(qapp):
         controller.disconnect_device("fake:a")
         qt_wait(lambda: window.sessions["fake:a"].status == SessionStatus.DISCONNECTED)
         qt_wait(lambda: any(event.message == "Disconnected" for event in panel.model.events))
-        assert window.tabs.tabText(0) == "Diagnostics"
+        assert window.tabs.tabText(window.tabs.currentIndex()) == "Diagnostics"
         assert all(thread == qapp.thread() for thread in received_threads)
     finally:
         window.close()

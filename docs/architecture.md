@@ -48,7 +48,7 @@ device dropdown and list share one selection. DeviceStore persists successful
 device identities using QSettings; it stores no active connection state.
 Saved devices start offline. Reconnecting resolves a saved identity through the
 transport's discovery path when the worker has no native discovery object.
-Disconnecting hides live feature tabs and keeps Diagnostics available for inspection and export.
+Disconnecting hides live feature tabs and retains Diagnostics and Automated tests results for inspection/export.
 
 ui/theme.py owns the palette and styling. ui/single_instance.py uses a per-user
 process lock and local activation channel before starting the connection worker,
@@ -99,6 +99,38 @@ Offline workspaces expose only Diagnostics, including for a failed first
 connection. Rebuilding a workspace after reconnect uses the shared store so the
 earlier connection history remains inspectable. Logs are not saved automatically
 or restored across application restarts.
+
+## Automated verification
+
+verification/results.py defines immutable options, check results, progress snapshots,
+and CSV reports. verification/evaluate.py checks board sequences and each adjacent
+source-timestamp interval. Missing sequences are never interpolated into a timing
+measurement. The stopped anchor excludes command latency from the first LED step,
+but verifies the initial mask when its report is present.
+
+verification/session.py observes exactly one connection via generic DeviceHub
+listeners and bounded capture storage. Hub command ownership blocks manual writes
+to the claimed board, including writes queued before the claim. An already executing
+batch finishes before original settings are read. Other devices retain independent
+locks and sessions. Fresh profile reads pass through the normal revision filtering
+and state routing.
+
+verification/runner.py owns suite tasks on the existing asyncio worker. It saves
+original settings before mutation, checks Stop and six mode/speed combinations, and
+attempts confirmed restoration in its cleanup path. Cancellation wakes capture waits;
+reads/writes and feedback waits are bounded. Cleanup stays bound to the original
+connection object, so reconnect cannot receive a stale restoration.
+
+AppController creates the manager beside DeviceHub. UI disconnect requests cancel
+and await a board's suite before disconnecting; app shutdown awaits all suite cleanup
+before closing the hub. VerificationStore receives immutable updates on the GUI thread,
+retaining the latest run independently of workspace lifetime. LumaSeqControls uses a
+separate lock flag so pending manual dropdown choices are not erased by UI locking.
+
+features/automated_tests.py is discovered like other features, available on boards
+with LumaSeq state and commands. Running additionally requires timing capability and
+valid initial settings/timing. Its report remains accessible offline and after workspace
+recreation. Neither results nor logs are persisted automatically across app restarts.
 
 ## Add a feature tab
 

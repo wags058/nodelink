@@ -141,7 +141,8 @@ class MainWindow(QMainWindow):
             self.tabs.removeTab(0)
         available = page.features if page else []
         if not connected:
-            available = [(key, title) for key, title in available if key == "diagnostics"]
+            available = [(key, title) for key, title in available
+                         if key in ("diagnostics", "automated_tests")]
         if available:
             for feature_id, title in available:
                 index = self.tabs.addTab(title)
@@ -170,7 +171,7 @@ class MainWindow(QMainWindow):
         info = self.sessions.get(self.selected_device_id)
         if page is None or info is None:
             return
-        if info.status != SessionStatus.CONNECTED and self.tabs.tabData(index) != "diagnostics":
+        if info.status != SessionStatus.CONNECTED and self.tabs.tabData(index) not in ("diagnostics", "automated_tests"):
             return
         self._page_mode = "device"
         self.sidebar.settings_button.setChecked(False)
@@ -289,5 +290,8 @@ class MainWindow(QMainWindow):
         if not self._closing:
             self._closing = True
             self.setEnabled(False)
-            self.statusBar().showMessage("Disconnecting boards…")
+            testing = any(self.controller.verifications.active(key) for key in self.sessions)
+            message = ("Restoring settings and disconnecting boards..." if testing
+                       else "Disconnecting boards...")
+            self.statusBar().showMessage(message)
             self.controller.shutdown()

@@ -19,6 +19,7 @@ class LumaSeqControls(QFrame):
         super().__init__(parent)
         self.setObjectName("sequenceControls")
         self._available = False
+        self._locked = False
         self._state = None
         self._mode_dirty = False
         self._speed_dirty = False
@@ -83,6 +84,10 @@ class LumaSeqControls(QFrame):
             self.speed_combo.setCurrentIndex(-1)
         self._update_enabled()
 
+    def set_locked(self, locked):
+        self._locked = locked
+        self._update_enabled()
+
     def update_state(self, state):
         self._state = state
         if self._submitted is not None:
@@ -103,7 +108,7 @@ class LumaSeqControls(QFrame):
         self._update_enabled()
 
     def _update_enabled(self):
-        ready = self._available and self._state is not None
+        ready = self._available and self._state is not None and not self._locked
         self.mode_combo.setEnabled(ready)
         self.speed_combo.setEnabled(ready)
         self.start_button.setEnabled(ready)
@@ -120,7 +125,7 @@ class LumaSeqControls(QFrame):
                                  or self.speed_combo.itemData(index) != self._state.interval_ms)
 
     def _start(self):
-        if not self._available or self._state is None:
+        if not self._available or self._state is None or self._locked:
             return
         mode = SequencerMode(self.mode_combo.currentData())
         interval = self.speed_combo.currentData()
@@ -135,5 +140,5 @@ class LumaSeqControls(QFrame):
         ))
 
     def _send(self, payload):
-        if self._available and self._state is not None:
+        if self._available and self._state is not None and not self._locked:
             self.command_requested.emit(payload)

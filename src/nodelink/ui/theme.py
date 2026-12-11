@@ -154,12 +154,13 @@ STYLES = Template("""
         QComboBox:disabled { color: $disabled_text; background: $disabled_bg; }
         QComboBox QLineEdit { background: transparent; border: none; padding: 0; }
         QScrollArea, QScrollArea > QWidget > QWidget { background: $window; }
-        QTableView#diagnosticEvents {
+        QTableView#diagnosticEvents, QTableView#verificationResults {
             background: $surface; alternate-background-color: $window; color: $text;
             border: 1px solid $border; border-radius: 7px; gridline-color: $border;
             selection-background-color: $selection; selection-color: $selection_text;
         }
-        QTableView#diagnosticEvents QHeaderView::section {
+        QTableView#diagnosticEvents QHeaderView::section,
+        QTableView#verificationResults QHeaderView::section {
             background: $status; color: $muted; border: none;
             border-bottom: 1px solid $border; padding: 8px; font-weight: 600;
         }

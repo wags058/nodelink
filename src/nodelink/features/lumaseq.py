@@ -1,5 +1,6 @@
 """LumaSeq controls, reported settings, and an illustrative timing display."""
 
+from PySide6.QtCore import Slot
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget,
 )
@@ -14,6 +15,8 @@ from nodelink.ui.feature import FeatureDefinition, FeaturePanel
 class LumaSeqPanel(FeaturePanel):
     def __init__(self, context, parent=None):
         super().__init__(parent)
+        self.device_id = context.device_id
+        self.verifications = context.controller.verifications
         content = QWidget(self)
         title = QLabel("LumaSeq", content)
         title.setObjectName("featureTitle")
@@ -48,6 +51,8 @@ class LumaSeqPanel(FeaturePanel):
             strip_layout.addLayout(group, 1)
 
         self.controls = LumaSeqControls(content)
+        self.verifications.changed.connect(self._verification_changed)
+        self._verification_changed(self.device_id)
         self.controls.command_requested.connect(
             lambda payload: context.send_command("lumaseq", payload)
         )
@@ -76,6 +81,11 @@ class LumaSeqPanel(FeaturePanel):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scroll)
+
+    @Slot(str)
+    def _verification_changed(self, device_id):
+        if device_id == self.device_id:
+            self.controls.set_locked(self.verifications.active(device_id))
 
     def on_session(self, info):
         connected = info.status == SessionStatus.CONNECTED

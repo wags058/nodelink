@@ -6,8 +6,18 @@ Run from the NodeLink repository:
 
 ```powershell
 cd C:\git_projects\nodelink
-& ".\.venv\Scripts\python.exe" -m pytest -q
+uv run pytest tests
 ```
+
+Use **uv run pytest tests** from the repository root as the normal test command.
+uv selects the project environment with NodeLink and its dev dependencies.
+To use **pytest tests** directly in PowerShell, activate the environment first:
+
+    .\.venv\Scripts\Activate.ps1
+    pytest tests
+
+Running a global pytest executable without activation does not select the
+project environment. The explicit .venv Python command also remains valid.
 
 - `tests/unit/`: protocol validation, plugin discovery, independent board sessions,
   stale-state filtering, command targeting, failures, and connection cancellation.
@@ -39,6 +49,12 @@ cd C:\git_projects\nodelink
   delayed delivery, missing-data gaps, stale indicators, bounded history, legacy
   fallback, hidden tabs, reconnect resets, initial read/notify races, optional stream
   failure isolation, and delivery through the real Qt worker bridge.
+- Automated-suite tests use reactive simulated boards to exercise Start/Stop,
+  both modes, all three default test speeds, per-step tolerance boundaries, incorrect
+  start phase/order, missing data, no-data timeouts, per-device command ownership,
+  in-flight manual batches, concurrent board runs, cancellation, transport errors,
+  failed restoration, connection replacement, CSV export, offline results, and
+  orderly application shutdown through the real Qt worker.
 - Hardware-marked tests are skipped unless explicitly enabled.
 
 ## NodeLink hardware integration tests
@@ -65,6 +81,16 @@ The other existing hardware tests do not intentionally change pattern settings.
 The optional timing test reads and subscribes without changing playback; it skips
 legacy firmware. It checks packet validity and snapshot ordering, not electrical
 timing accuracy or BLE latency.
+
+The full automated-suite hardware test intentionally cycles the explicitly
+selected board through playback, patterns, and speeds, then verifies restoration.
+It uses the same runner as the UI with a +/-20 ms tolerance. Legacy firmware is
+skipped. To run only that check:
+
+    .\.venv\Scripts\python.exe -m pytest -q tests/hardware/test_automated_suite_live.py --run-hardware --device YOUR_BOARD_ADDRESS
+
+The UI lets the operator adjust the tolerance and export a detailed CSV report.
+No hardware test selects an arbitrary nearby device or flashes firmware.
 
 Add profile-specific hardware tests as new firmware capabilities are introduced.
 Tests that change settings should restore them in a finally block. Multi-board
