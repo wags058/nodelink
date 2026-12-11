@@ -79,8 +79,45 @@ make this tab available on every connected board. Set `required_capabilities`
 to restrict it to compatible firmware.
 
 A panel receives `on_session(info)` and `on_state(profile_id, state)`.
-Its FeatureContext identifies exactly one board. Future control panels can use
+Its FeatureContext identifies exactly one board. Control panels use
 `context.send_command(profile_id, payload)`; there is no implicit broadcast.
+
+The LumaSeq feature delegates its controls to features/_lumaseq_controls.py.
+Protocol encoders validate and create command packets. Dropdown changes edit local
+pending values and send nothing. Start snapshots the selected mode and interval,
+then sends an ordered group: mode, interval, running=true. A per-session asyncio
+lock prevents other writes to that board from interleaving the group; other boards
+remain independent. A failed write aborts the remaining commands. This is an
+ordered sequence of GATT writes, not an atomic firmware transaction.
+Stop sends only running=false and does not apply pending values.
+Controls require command capability and an initial state snapshot.
+
+Pending fields survive unrelated/intermediate notifications. Unedited fields follow
+board updates. Once the submitted settings are reported as running, controls resume
+following board state while preserving any newer edits. Disconnecting clears drafts.
+Reported cards change only on board feedback. A write response confirms command
+validation/queueing; it does not itself confirm that the settings were applied.
+
+The timing display is isolated in features/_lumaseq_waveform.py, with a pure
+clock/pattern model in features/_lumaseq_preview_model.py. It consumes only
+reported state through the feature panel; no control signals feed the preview.
+A monotonic clock drives phase independently of repaint frequency. The model
+records estimated LED-mask transitions in a bounded deque, plus settings-change
+markers. Its capture time is independent of the current pattern's phase. New
+mode/interval reports reanchor phase without discarding the old trace.
+The renderer draws only elapsed segments in a fixed eight-second window ending
+at NOW, so no future waveform is pre-populated and old samples are never rescaled.
+Trimming retains a predecessor for the level at the left edge. Long gaps rebuild
+only the retained window, with at most 512 transitions and 32 markers.
+
+The 33 ms repaint timer runs only while the widget is visible and playback is
+running. Hiding stops repainting without stopping its clock. Stop holds capture
+time and turns indicators off; Start continues the same capture with a new local
+phase. Disconnect clears history and timing.
+
+The preview is explicitly labeled as derived timing. It does not claim alignment
+with hardware LED phase; that requires an extension to firmware timing telemetry.
+No additional BLE traffic or plotting dependency is introduced.
 
 ## Add different firmware
 

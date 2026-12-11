@@ -27,6 +27,7 @@ class DeviceHub:
         self.sessions: dict[str, SessionInfo] = {}
         self._tasks: dict[str, asyncio.Task] = {}
         self._connections = {}
+        self._command_locks = {}
         self._scanning = False
         self._scan_complete = asyncio.Event()
         self._scan_complete.set()
@@ -112,6 +113,7 @@ class DeviceHub:
                 device, disconnected
             )
             self._connections[device.id] = connection
+            self._command_locks[device.id] = asyncio.Lock()
             await connection.open()
             profiles = [profile for profile in self.profiles if profile.matches(connection)]
             capabilities = frozenset(
@@ -154,6 +156,7 @@ class DeviceHub:
                 except Exception as exc:
                     failures.append(f"Disconnect failed: {exc}")
             self._connections.pop(device.id, None)
+            self._command_locks.pop(device.id, None)
             self._tasks.pop(device.id, None)
             error = "; ".join(failures)
             status = SessionStatus.FAILED if error else SessionStatus.DISCONNECTED
@@ -177,15 +180,27 @@ class DeviceHub:
                 ))
 
     async def send_command(self, device_id: str, profile_id: str, payload: bytes):
+        await self.send_commands(device_id, profile_id, (payload,))
+
+    async def send_commands(self, device_id: str, profile_id: str, payloads):
+        """Write a group in order without interleaving other commands to this board."""
+        packets = tuple(bytes(payload) for payload in payloads)
         info = self.sessions.get(device_id)
-        if info is None or info.status != SessionStatus.CONNECTED:
+        connection = self._connections.get(device_id)
+        lock = self._command_locks.get(device_id)
+        if info is None or info.status != SessionStatus.CONNECTED or lock is None:
             raise RuntimeError("The selected board is not connected.")
         if profile_id not in info.profile_ids:
             raise ValueError("This board does not support the selected feature.")
         profile = next(item for item in self.profiles if item.id == profile_id)
         if profile.command_channel is None:
             raise ValueError("This profile does not accept commands.")
-        await self._connections[device_id].write(profile.command_channel, payload)
+        async with lock:
+            for payload in packets:
+                if (self._closing or self._connections.get(device_id) is not connection
+                        or self.sessions[device_id].status != SessionStatus.CONNECTED):
+                    raise RuntimeError("The board disconnected before commands completed.")
+                await connection.write(profile.command_channel, payload)
 
     async def close(self):
         self._closing = True

@@ -21,6 +21,9 @@ class FeatureContext:
     def send_command(self, profile_id: str, payload: bytes):
         self.controller.send_command(self.device_id, profile_id, payload)
 
+    def send_commands(self, profile_id: str, payloads):
+        self.controller.send_commands(self.device_id, profile_id, payloads)
+
 
 class FeaturePanel(QWidget):
     def on_session(self, info: SessionInfo):

@@ -15,10 +15,42 @@ capabilities that board exposes.
 - A second launch activates the existing NodeLink window.
 - Automatically discovered feature tabs, firmware profiles, and transports.
 - Live LumaSeq mode, running status, and interval from reads and notifications.
+- Per-board pattern, speed, and Start/Stop controls.
+- Four colored LED traces with scrolling history and estimated LED indicators.
+- Compact controls and reported-state strip with a responsive timing display.
 - Software tests with simulated boards and opt-in physical-board checks.
 
-The first LumaSeq tab displays state. Pattern controls are the next GUI increment.
-The backend already routes commands to one explicit device/profile pair.
+The LumaSeq tab controls Chase and Alternating pairs, Start/Stop, and ten step
+intervals from 100 to 1000 ms. Smaller intervals are faster. Controls become
+available after the connected board reports its initial state.
+Dropdowns hold pending selections. Press **Start** to apply the selected pattern
+and interval, then start or continue playback. The existing sequence keeps running
+while you choose new settings. **Stop** stops playback without applying pending
+selections. Start remains available during playback.
+The state cards show actual board feedback. Pending selections survive notifications;
+fields you have not edited continue following the board. Disconnecting discards
+pending selections, and reconnecting loads the board's current state.
+
+## Pattern preview
+
+The LumaSeq tab includes an illustrative digital timing diagram for LED0-LED3.
+It follows the board's reported mode, interval, and running state. Pending
+dropdown edits do not change the diagram. Chase shows sequential pulses;
+Alternating pairs shows LED0/LED2 switching with LED1/LED3.
+The display starts empty and records estimated transitions as time elapses.
+New samples enter at the right-hand NOW edge and scroll left through a fixed
+eight-second capture window. Changing mode or speed preserves the previous
+history, which scrolls off naturally; older samples are never stretched or redrawn
+using the new settings. Settings-change markers identify the transition.
+
+Stop holds the captured history and turns the indicators off. Start resumes the
+capture without erasing its history; stopped time is excluded from the held capture.
+Only the visible running preview repaints; switching tabs does not reset its clock.
+
+This is a pattern preview, not measured LED telemetry. Current firmware reports
+settings rather than LED transitions or a shared timing reference, so the preview's
+phase can differ from the physical LEDs. Its local phase resets when a reported
+pattern/interval changes or playback starts. Disconnecting clears it.
 
 ## Run on Windows
 
@@ -48,12 +80,17 @@ NodeLink leaves the board's locally generated pattern running.
 ## Tests
 
 ```powershell
+cd C:\git_projects\nodelink
 & ".\.venv\Scripts\python.exe" -m pytest -q
 ```
 
-Physical-board tests are skipped by default. To select one board explicitly:
+Physical-board tests are skipped by default. They include a GUI control check
+that changes settings, tests reconnect, and restores the original mode, speed,
+and running setting. Leave the board buttons alone during the tests.
+To select one board explicitly:
 
 ```powershell
+cd C:\git_projects\nodelink
 & ".\.venv\Scripts\python.exe" -m pytest -q -m hardware --run-hardware --device YOUR_BOARD_ADDRESS
 ```
 

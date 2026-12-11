@@ -1,4 +1,4 @@
-"""LumaSeq BLE identifiers and state-packet decoding."""
+"""LumaSeq BLE identifiers, command encoding, and state decoding."""
 
 from dataclasses import dataclass
 from enum import IntEnum
@@ -8,6 +8,7 @@ SERVICE_UUID = "8e7b0001-6c3a-4d2f-9b51-2e8f0a6c4d90"
 COMMAND_UUID = "8e7b0002-6c3a-4d2f-9b51-2e8f0a6c4d90"
 STATE_UUID = "8e7b0003-6c3a-4d2f-9b51-2e8f0a6c4d90"
 _STATE_PACKET = struct.Struct("<BBHI")
+INTERVALS_MS = tuple(range(100, 1001, 100))
 
 
 class SequencerMode(IntEnum):
@@ -33,7 +34,7 @@ class SequencerState:
             raise ValueError("Invalid sequencer mode.")
         if running not in (0, 1):
             raise ValueError("Invalid running flag.")
-        if not 100 <= interval_ms <= 1000 or interval_ms % 100 != 0:
+        if interval_ms not in INTERVALS_MS:
             raise ValueError("Invalid pattern interval.")
 
         return cls(SequencerMode(mode), bool(running), interval_ms, revision)
@@ -54,3 +55,24 @@ def is_newer_revision(new: int, current: int) -> bool:
     """Compare uint32 revisions, including rollover from UINT32_MAX to zero."""
     difference = (new - current) & 0xFFFFFFFF
     return 0 < difference < 0x80000000
+
+
+def encode_mode(mode: SequencerMode) -> bytes:
+    """Select a pattern without changing whether playback is running."""
+    if not isinstance(mode, SequencerMode):
+        raise ValueError("Expected a SequencerMode.")
+    return struct.pack("<BH", 1, int(mode))
+
+
+def encode_running(running: bool) -> bytes:
+    """Set an explicit running state rather than toggling it."""
+    if type(running) is not bool:
+        raise ValueError("Running must be True or False.")
+    return struct.pack("<BH", 2, int(running))
+
+
+def encode_interval(interval_ms: int) -> bytes:
+    """Encode one of the firmware's ten supported step intervals."""
+    if type(interval_ms) is not int or interval_ms not in INTERVALS_MS:
+        raise ValueError("Interval must be 100-1000 ms in 100 ms increments.")
+    return struct.pack("<BH", 3, interval_ms)

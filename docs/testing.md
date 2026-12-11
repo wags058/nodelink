@@ -5,6 +5,7 @@
 Run from the NodeLink repository:
 
 ```powershell
+cd C:\git_projects\nodelink
 & ".\.venv\Scripts\python.exe" -m pytest -q
 ```
 
@@ -16,6 +17,17 @@ Run from the NodeLink repository:
   with simulated boards. Navigation checks click the sidebar's add-device button,
   scan/connect another board, and return to an already-selected board.
 
+- LumaSeq control checks cover exact command packets, invalid inputs, targeting
+  one board, disabled/read-only controls, notification updates without command
+  echoes, staged selections that send nothing before Start, preservation of pending
+  choices during notifications, ordered Start packets, fresh state on reconnect,
+  and write errors without optimistic state.
+- Timing-preview tests verify both LED mask sequences and wraparound, elapsed-time
+  progression, stop/resume, phase reanchoring, independent board clocks, rendering,
+  hidden/stopped timer shutdown, and preview isolation from pending selections.
+  History checks cover an empty start, elapsed-only segments, preservation across
+  mode/interval changes, fixed-window eviction, left-edge levels, held Stop/resume,
+  and bounded reconstruction after long-hidden gaps.
 - Saved-device tests include discovery failure/retry and cancellation; repeated
   disconnect requests must wait for cleanup instead of interrupting it.
 - Qt GUI tests use the offscreen platform and need no physical board.
@@ -27,6 +39,7 @@ Keep the selected board powered and advertising, and close other apps that hold
 its BLE connection. Leave its buttons alone during these automated checks.
 
 ```powershell
+cd C:\git_projects\nodelink
 & ".\.venv\Scripts\python.exe" -m pytest -q -m hardware --run-hardware --device YOUR_BOARD_ADDRESS
 ```
 
@@ -34,7 +47,13 @@ The address is mandatory. Tests do not select the first nearby board.
 
 The LumaSeq hardware checks verify real reads, subscription notifications, rejection
 of an invalid command, reconnect state, and state reaching the actual Qt window.
-They do not intentionally change pattern settings and do not flash firmware.
+The GUI control test stages mode/speed selections while stopped and while running.
+It checks that no writes occur before Start, then verifies the mode/interval/start
+write order, repeated Start, disconnect/reconnect, and retained settings. It also
+checks that the preview consumes the applied state and clears on disconnect. It restores the
+original mode, interval, and running setting in a finally block. It does not
+restore the exact LED phase, and none of these tests flash firmware.
+The other two hardware tests do not intentionally change pattern settings.
 
 Add profile-specific hardware tests as new firmware capabilities are introduced.
 Tests that change settings should restore them in a finally block. Multi-board
@@ -49,6 +68,7 @@ hardware tests complement those tests; they do not replace them.
 Using the existing nRF Connect SDK terminal and build configurations:
 
 ```powershell
+cd C:\git_projects\lumaseq
 west build -d C:\git_projects\lumaseq\tests\sequencer\build
 west flash -d C:\git_projects\lumaseq\tests\sequencer\build --dev-id YOUR_PROBE_ID
 ```
@@ -57,6 +77,7 @@ Read the test output on the board's serial terminal. Restore the main firmware
 before launching NodeLink:
 
 ```powershell
+cd C:\git_projects\lumaseq
 west build -d C:\git_projects\lumaseq\build
 west flash -d C:\git_projects\lumaseq\build --dev-id YOUR_PROBE_ID
 ```

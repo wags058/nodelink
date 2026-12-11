@@ -36,7 +36,16 @@ def apply_theme(app):
         QLabel#connectionStatus[connected="true"] {
             color: #12615e; background: #d9efea;
         }
-        QFrame#card { background: white; border: 1px solid #dce4ed; border-radius: 12px; }
+        QFrame#card, QFrame#statusStrip, QFrame#sequenceControls {
+            background: white; border: 1px solid #dce4ed; border-radius: 12px;
+        }
+        QLabel#featureTitle { font-size: 18pt; font-weight: 600; }
+        QLabel#compactMetric { font-size: 14pt; font-weight: 600; }
+        QLabel#controlCaption { font-size: 8pt; color: #637389; }
+        QFrame#sequenceControls QComboBox {
+            padding: 5px 10px; min-height: 18px; font-size: 9pt;
+        }
+        QFrame#sequenceControls QPushButton { padding: 6px 12px; min-height: 18px; }
         QPushButton {
             background: #ffffff; border: 1px solid #cbd6e2; border-radius: 7px;
             padding: 8px 16px; min-height: 20px; font-weight: 600;

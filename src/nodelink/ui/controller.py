@@ -101,6 +101,11 @@ class AppController(QObject):
     def send_command(self, device_id, profile_id, payload):
         self._submit(self._hub.send_command(device_id, profile_id, bytes(payload)))
 
+    @Slot(str, str, object)
+    def send_commands(self, device_id, profile_id, payloads):
+        packets = tuple(bytes(payload) for payload in payloads)
+        self._submit(self._hub.send_commands(device_id, profile_id, packets))
+
     @Slot()
     def shutdown(self):
         if self._closing:

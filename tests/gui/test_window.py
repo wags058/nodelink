@@ -44,6 +44,9 @@ class FakeController(QObject):
     def send_command(self, *args):
         self.calls.append(("command", *args))
 
+    def send_commands(self, device_id, profile_id, payloads):
+        self.calls.append(("commands", device_id, profile_id, tuple(payloads)))
+
     def shutdown(self):
         self.is_stopped = True
         self.stopped.emit()
