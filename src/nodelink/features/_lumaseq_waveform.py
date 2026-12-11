@@ -16,6 +16,9 @@ from nodelink.features._lumaseq_preview_model import (
 from nodelink.features._lumaseq_reported_model import ReportedClock
 
 
+TARGET_FPS = 60
+FRAME_PERIOD_S = 1.0 / TARGET_FPS
+
 COLORS = ("#49d9d0", "#f4c66b", "#a797ff", "#ff8f9c")
 
 
@@ -33,8 +36,11 @@ class LumaSeqWaveform(QWidget):
         self.telemetry_enabled = False
         self.model = PreviewClock(self._clock)
         self.timer = QTimer(self)
-        self.timer.setInterval(33)
-        self.timer.timeout.connect(self.update)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(round(1000 / TARGET_FPS))
+        self._next_frame_at = None
+        self.timer.timeout.connect(self._animate)
 
     def sizeHint(self):
         return QSize(720, 310)
@@ -47,7 +53,7 @@ class LumaSeqWaveform(QWidget):
         self.model = ReportedClock(self._clock) if enabled else PreviewClock(self._clock)
         self.setAccessibleName("Firmware-reported LED timing" if enabled else "Four LED timing preview")
         self.setAccessibleDescription(
-            "LED updates timestamped by firmware, with gaps for missing reports."
+            "Firmware-timestamped LED edges; a separate viewport scrolls at a 60 FPS target."
             if enabled else
             "Illustrative timing derived from board settings. Hardware LED phase is not synchronized."
         )
@@ -60,7 +66,8 @@ class LumaSeqWaveform(QWidget):
         if self.telemetry_enabled:
             self.model.observe_timing(sample)
             self._sync_timer()
-            self.update()
+            if not self.timer.isActive():
+                self.update()
 
     def set_state(self, state):
         self.model.observe(state)
@@ -72,16 +79,38 @@ class LumaSeqWaveform(QWidget):
         self._sync_timer()
         self.update()
 
+    def _animate(self):
+        self.update()
+        state = self.model.state
+        running = ((self.model.sample is not None and self.model.sample.running and not self.model.stale)
+                   if self.telemetry_enabled else state is not None and state.running)
+        if not self.isVisible() or not running:
+            self.timer.stop()
+            self._next_frame_at = None
+            return
+        # Alternate millisecond delays against a fractional 60 Hz deadline.
+        # Late frames are skipped rather than queued in a catch-up burst.
+        now = monotonic()
+        deadline = (self._next_frame_at or now) + FRAME_PERIOD_S
+        if deadline <= now:
+            deadline = now + FRAME_PERIOD_S
+        self._next_frame_at = deadline
+        self.timer.start(max(1, round((deadline - now) * 1000)))
+
     def _sync_timer(self):
         state = self.model.state
         if self.telemetry_enabled:
-            running = self.model.sample is not None and self.model.sample.running
+            running = (self.model.sample is not None and self.model.sample.running
+                       and not self.model.stale)
         else:
             running = state is not None and state.running
         if self.isVisible() and running:
-            self.timer.start()
+            if not self.timer.isActive():
+                self._next_frame_at = monotonic() + FRAME_PERIOD_S
+                self.timer.start(round(1000 / TARGET_FPS))
         else:
             self.timer.stop()
+            self._next_frame_at = None
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -137,7 +166,7 @@ class LumaSeqWaveform(QWidget):
             stale = self.model.stale
             running = sample is not None and sample.running and not stale
             title = "LED timing / board reports"
-            subtitle = "Board timestamps / latest received LED report"
+            subtitle = "Board timestamps / smooth scrolling"
             status = ("WAITING" if sample is None else "STALE" if stale else
                       "RUNNING" if sample.running else "STOPPED")
         else:
@@ -164,7 +193,7 @@ class LumaSeqWaveform(QWidget):
         top, bottom = 78.0, height - 59.0
         row_height = (bottom - top) / 4.0
         plot_width = max(1.0, right - left)
-        elapsed = frame.time_ms
+        elapsed = self.model.view_time_ms if self.telemetry_enabled else frame.time_ms
         window_start = elapsed - HISTORY_WINDOW_MS
         mask = frame.mask or 0
 
@@ -223,6 +252,8 @@ class LumaSeqWaveform(QWidget):
             previous_end = None
             for start_ms, end_ms, sample_mask in segments:
                 x1, x2 = max(left, x_at(start_ms)), min(right, x_at(end_ms))
+                if x2 <= x1:
+                    continue
                 y = high if sample_mask & (1 << row) else low
                 if not started or (previous_end is not None and start_ms > previous_end + 1e-7):
                     path.moveTo(x1, y)
@@ -238,7 +269,7 @@ class LumaSeqWaveform(QWidget):
             # Include a transition received exactly at NOW, without inventing
             # any segment to its right.
             if started and known and previous_end >= frame.time_ms - 1e-7:
-                path.lineTo(right, high if mask & (1 << row) else low)
+                path.lineTo(x_at(frame.time_ms), high if mask & (1 << row) else low)
             trace = QColor(color)
             trace.setAlpha(245 if running else 115)
             painter.setPen(QPen(trace, 2.1, Qt.PenStyle.SolidLine,
@@ -246,7 +277,8 @@ class LumaSeqWaveform(QWidget):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPath(path)
             if known and (state is not None or self.telemetry_enabled):
-                point = QPointF(right, high if on else low)
+                latest_x = x_at(frame.time_ms) if self.telemetry_enabled else right
+                point = QPointF(latest_x, high if on else low)
                 if running:
                     self._glow(painter, point, color, 10)
                 painter.setPen(Qt.PenStyle.NoPen)
@@ -261,7 +293,7 @@ class LumaSeqWaveform(QWidget):
         for division in range(0, 9, 2):
             x = left + division / 8 * plot_width
             age = int(-HISTORY_WINDOW_MS + division / 8 * HISTORY_WINDOW_MS)
-            label = ("LATEST" if self.telemetry_enabled else "NOW") if age == 0 else str(age)
+            label = "NOW" if age == 0 else str(age)
             if division == 0:
                 x += 16
             elif division == 8:

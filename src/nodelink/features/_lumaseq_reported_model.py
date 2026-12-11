@@ -21,19 +21,38 @@ class ReportedClock:
         self._origin = 0
         self._received_at = self._clock()
         self._time = 0.0
+        self._view_anchor_ms = 0.0
+        self._view_anchor_at = self._received_at
         self._transitions = deque(maxlen=512)
         self._markers = deque(maxlen=32)
 
     def observe(self, state):
         # Settings remain available for labels; they never create timing samples.
+        previous_view = self.view_time_ms
         self.state = state
+        self._view_anchor_ms += max(0.0, previous_view - self.view_time_ms)
+
+    @property
+    def _stale_after_s(self):
+        interval = self.state.interval_ms if self.state is not None else 1000
+        return max(1.5, interval * 3 / 1000)
+
+    @property
+    def view_time_ms(self):
+        # This clock moves only the viewport. Confirmed history stays in
+        # snapshot(), ending at the latest board timestamp.
+        if self.sample is None:
+            return 0.0
+        if not self.sample.running:
+            return self._view_anchor_ms
+        age = min(max(0.0, self._clock() - self._view_anchor_at), self._stale_after_s)
+        return self._view_anchor_ms + age * 1000.0
 
     @property
     def stale(self):
         if self.sample is None or not self.sample.running:
             return False
-        interval = self.state.interval_ms if self.state is not None else 1000
-        return self._clock() - self._received_at > max(1.5, interval * 3 / 1000)
+        return self._clock() - self._received_at > self._stale_after_s
 
     @property
     def current_mask(self):
@@ -52,6 +71,7 @@ class ReportedClock:
         previous = self.sample
         if previous is not None and not newer_timing(sample, previous):
             return False
+        previous_view = self.view_time_ms
         if previous is None:
             self._origin = sample.uptime_ms
         elif sample.missing_since(previous):
@@ -65,6 +85,8 @@ class ReportedClock:
         self._time = float(sample.uptime_ms - self._origin)
         self.sample = sample
         self._received_at = self._clock()
+        self._view_anchor_ms = max(previous_view, self._time)
+        self._view_anchor_at = self._received_at
         self._append(self._time, sample.mask)
         cutoff = self._time - HISTORY_WINDOW_MS
         while len(self._transitions) > 1 and self._transitions[1].time_ms <= cutoff:

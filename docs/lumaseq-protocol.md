@@ -74,8 +74,10 @@ If the channel is advertised, the UI waits for valid timing; only firmware with
 no timing channel uses the estimated preview.
 
 The graph draws known intervals between consecutive reports, leaving missing
-intervals blank. It ends at the latest source timestamp instead of extrapolating
-to PC time. A running source becomes stale after max(1.5 s, three configured
+intervals blank. The measured trace ends at the latest source timestamp.
+A separate display clock scrolls the viewport smoothly at a 60 FPS target;
+it does not create board samples or extrapolate signal levels. The latest
+reported point can sit behind NOW until the next real report arrives. A running source becomes stale after max(1.5 s, three configured
 intervals) without an accepted sample. Stopped reports do not time out.
 Uptime records software GPIO completion, not per-pin electrical timing, and does
 not by itself measure end-to-end latency.

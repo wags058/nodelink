@@ -141,3 +141,34 @@ def test_real_worker_timing_stream_reaches_waveform_and_diagnostics_without_comm
         window.close()
         qt_wait(lambda: controller.is_stopped)
         qapp.processEvents()
+
+
+
+def test_scrolling_paces_frames_independently_and_stops_on_stale(qapp):
+    now = [0.0]
+    widget = LumaSeqWaveform(clock=lambda: now[0])
+    widget.set_timing_available(True)
+    widget.set_state(SequencerState(SequencerMode.CHASE, True, 500, 1))
+    widget.show()
+    try:
+        widget.set_timing(LedTiming(1, True, 1, 1000))
+        assert widget.timer.isActive()
+        assert widget.timer.timerType() == Qt.TimerType.PreciseTimer
+        deadline = widget._next_frame_at
+        now[0] = .2
+        widget.set_timing(LedTiming(2, True, 2, 1200))
+        assert widget._next_frame_at == deadline
+        now[0] = .4
+        assert widget.model.view_time_ms == pytest.approx(400)
+        assert widget.model.snapshot().time_ms == 200
+        assert not widget.grab().isNull()
+        now[0] = 3
+        widget.timer.stop()  # timeout has expired before its handler is called
+        widget._animate()
+        assert not widget.timer.isActive()
+        widget.set_timing(LedTiming(4, True, 3, 1400))
+        assert widget.timer.isActive()
+        widget.hide()
+        assert not widget.timer.isActive()
+    finally:
+        widget.close()

@@ -85,3 +85,68 @@ def test_history_is_bounded_and_device_clocks_remain_independent():
     assert a.current_mask == 8
     assert b.snapshot().time_ms == 0
     assert b.current_mask == 10
+
+
+
+def test_viewport_advances_between_reports_without_fabricating_led_history():
+    now = [0.0]
+    model = ReportedClock(lambda: now[0])
+    model.observe(settings(interval=500))
+    model.observe_timing(LedTiming(1, True, 1, 1000))
+    now[0] = .5
+    model.observe_timing(LedTiming(2, True, 2, 1500))
+    frame = model.snapshot()
+    now[0] = .75
+    assert model.view_time_ms == pytest.approx(750)
+    assert model.snapshot() == frame
+    assert model.sample.sequence == 2
+    assert model.snapshot().segments == ((0, 500, 1),)
+
+
+def test_late_reports_do_not_move_the_viewport_backwards_and_stop_freezes_it():
+    now = [0.0]
+    model = ReportedClock(lambda: now[0])
+    model.observe(settings(interval=500))
+    model.observe_timing(LedTiming(1, True, 1, 1000))
+    now[0] = .7
+    before = model.view_time_ms
+    model.observe_timing(LedTiming(2, True, 2, 1500))
+    assert model.view_time_ms == before
+    assert model.snapshot().time_ms == 500
+    now[0] = .9
+    assert model.view_time_ms == pytest.approx(900)
+    model.observe_timing(LedTiming(0, False, 3, 1800))
+    frozen = model.view_time_ms
+    now[0] = 20
+    assert model.view_time_ms == frozen
+    assert model.snapshot().time_ms == 800
+
+
+def test_viewport_caps_at_staleness_and_clear_resets_both_clocks():
+    now = [0.0]
+    model = ReportedClock(lambda: now[0])
+    model.observe(settings(interval=500))
+    model.observe_timing(LedTiming(1, True, 1, 1000))
+    now[0] = 2
+    assert model.stale
+    assert model.view_time_ms == 1500
+    now[0] = 20
+    assert model.view_time_ms == 1500
+    assert model.snapshot().segments == ()
+    model.clear()
+    assert model.view_time_ms == 0
+    assert model.snapshot().time_ms == 0
+
+
+def test_interval_changes_do_not_rewind_the_view_or_create_reports():
+    now = [0.0]
+    model = ReportedClock(lambda: now[0])
+    model.observe(settings(interval=1000))
+    model.observe_timing(LedTiming(1, True, 1, 1000))
+    now[0] = 2
+    before = model.view_time_ms
+    frame = model.snapshot()
+    model.observe(settings(interval=100))
+    assert model.view_time_ms >= before
+    assert model.snapshot().transitions == frame.transitions
+    assert model.sample.sequence == 1

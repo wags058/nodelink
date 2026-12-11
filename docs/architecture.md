@@ -201,8 +201,8 @@ at NOW, so no future waveform is pre-populated and old samples are never rescale
 Trimming retains a predecessor for the level at the left edge. Long gaps rebuild
 only the retained window, with at most 512 transitions and 32 markers.
 
-The 33 ms repaint timer runs only while the widget is visible and playback is
-running. Hiding stops repainting without stopping its clock. Stop holds capture
+A precise, fractionally paced timer targets 60 FPS while the widget is visible
+and playback is running. Late frames are skipped instead of queued. Hiding stops repainting without stopping its clock. Stop holds capture
 time and turns indicators off; Start continues the same capture with a new local
 phase. Disconnect clears history and timing.
 
@@ -210,7 +210,12 @@ The legacy preview is labeled as derived timing and uses no additional BLE
 traffic. If the optional lumaseq.timing profile matches, the renderer instead uses
 features/_lumaseq_reported_model.py. Its bounded model positions source uptime
 differences, generates no inferred edges, and marks missing intervals as unknown.
-The renderer starts a separate path after gaps and ends at the latest sample.
+The renderer starts a separate path after gaps and ends the measured trace at
+the latest sample. A separate monotonic viewport clock scrolls between reports;
+it never creates source samples or extends a measured level into unreported
+time. The latest-report indicator follows its real timestamp behind NOW.
+Viewport time remains continuous under arrival jitter and freezes when stopped
+or stale. Incoming packets do not reset the repaint schedule.
 
 profiles/lumaseq_timing.py is a separate read/notify profile; the existing control
 profile is unchanged. DeviceProfile.fatal_state_errors defaults to true; this
