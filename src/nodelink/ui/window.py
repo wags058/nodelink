@@ -1,0 +1,247 @@
+"""One shell: remembered devices on the left, contextual feature tabs above."""
+
+from PySide6.QtCore import QTimer, Slot
+from PySide6.QtWidgets import (
+    QHBoxLayout, QLabel, QMainWindow, QStackedWidget, QTabBar,
+    QVBoxLayout, QWidget,
+)
+
+from nodelink.core.contracts import SessionInfo, SessionStatus
+from nodelink.ui.connections import ConnectionsPage
+from nodelink.ui.sidebar import DeviceSidebar
+from nodelink.ui.workspace import DeviceWorkspace
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, controller, features, parent=None, *, device_store=None):
+        super().__init__(parent)
+        self.controller = controller
+        self.features = tuple(features)
+        self.device_store = device_store
+        self.known_devices = {}
+        self.workspaces = {}
+        self.sessions = {}
+        self.selected_device_id = None
+        self._pending_device = None
+        self._showing_connections = True
+        self._allow_close = False
+        self._closing = False
+        self.setWindowTitle("NodeLink")
+        self.resize(1120, 720)
+        self.setMinimumSize(860, 560)
+
+        root = QWidget(self)
+        self.sidebar = DeviceSidebar(root)
+        content = QWidget(root)
+        self.device_title = QLabel("Connect a device", content)
+        self.device_title.setObjectName("contextTitle")
+        self.connection_status = QLabel("No device selected", content)
+        self.connection_status.setObjectName("connectionStatus")
+        self.connection_status.hide()
+        header = QHBoxLayout()
+        header.setContentsMargins(30, 22, 30, 16)
+        header.addWidget(self.device_title, 1)
+        header.addWidget(self.connection_status)
+        self.tabs = QTabBar(content)
+        self.tabs.setExpanding(False)
+        self.tabs.setDrawBase(False)
+        self.tabs.setUsesScrollButtons(True)
+        self.tabs.hide()
+        self.pages = QStackedWidget(content)
+        self.connections = ConnectionsPage(controller, self.pages)
+        self.pages.addWidget(self.connections)
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addLayout(header)
+        layout.addWidget(self.tabs)
+        layout.addWidget(self.pages, 1)
+        shell = QHBoxLayout(root)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
+        shell.addWidget(self.sidebar)
+        shell.addWidget(content, 1)
+        self.setCentralWidget(root)
+        self.statusBar().showMessage("Ready — connect a board to begin")
+
+        self.tabs.currentChanged.connect(self._tab_changed)
+        self.sidebar.selection_changed.connect(self.select_device)
+        self.sidebar.connect_requested.connect(self.show_connections)
+        self.sidebar.reconnect_requested.connect(self._reconnect)
+        self.sidebar.disconnect_requested.connect(controller.disconnect_device)
+        self.connections.connect_requested.connect(self._connect)
+        controller.devices_found.connect(self.on_devices)
+        controller.session_changed.connect(self.on_session)
+        controller.state_changed.connect(self.on_state)
+        controller.operation_failed.connect(self.on_error)
+        controller.scanning_changed.connect(self.on_scanning)
+        controller.stopped.connect(self.on_stopped)
+
+        if device_store is not None:
+            for device in device_store.load():
+                self.known_devices[device.id] = device
+                self.sessions[device.id] = SessionInfo(device, SessionStatus.DISCONNECTED)
+                self.sidebar.add_device(device)
+            if self.known_devices:
+                self.sidebar.select_device(next(iter(self.known_devices)))
+                self.show_connections()
+
+    @Slot()
+    def show_connections(self):
+        self._showing_connections = True
+        self.tabs.hide()
+        self.pages.setCurrentWidget(self.connections)
+        self.device_title.setText("Connect a device")
+        self.connection_status.hide()
+
+    @Slot(str)
+    def select_device(self, device_id):
+        if device_id not in self.sessions:
+            return
+        self.selected_device_id = device_id
+        self.sidebar.select_device(device_id)
+        self._refresh_tabs(show_workspace=True)
+
+    def _refresh_tabs(self, *, show_workspace=False):
+        info = self.sessions.get(self.selected_device_id)
+        page = self.workspaces.get(self.selected_device_id)
+        connected = bool(info and info.status == SessionStatus.CONNECTED and page)
+        self.tabs.blockSignals(True)
+        while self.tabs.count():
+            self.tabs.removeTab(0)
+        if connected:
+            for feature_id, title in page.features:
+                index = self.tabs.addTab(title)
+                self.tabs.setTabData(index, feature_id)
+            feature_index = next((
+                index for index in range(self.tabs.count())
+                if self.tabs.tabData(index) == page.current_feature
+            ), 0)
+            self.tabs.setCurrentIndex(feature_index)
+        self.tabs.blockSignals(False)
+
+        if show_workspace and connected and self.tabs.count():
+            self._showing_connections = False
+        if self._showing_connections or not connected or not self.tabs.count():
+            self.show_connections()
+        else:
+            self._tab_changed(self.tabs.currentIndex())
+
+    @Slot(int)
+    def _tab_changed(self, index):
+        if index < 0:
+            return
+        page = self.workspaces.get(self.selected_device_id)
+        info = self.sessions.get(self.selected_device_id)
+        if page is None or info is None or info.status != SessionStatus.CONNECTED:
+            return
+        self._showing_connections = False
+        page.set_feature(self.tabs.tabData(index))
+        self.pages.setCurrentWidget(page)
+        self.tabs.show()
+        self.device_title.setText(info.device.name)
+        self.connection_status.setText(info.status.value)
+        self.connection_status.setProperty("connected", True)
+        self.connection_status.style().unpolish(self.connection_status)
+        self.connection_status.style().polish(self.connection_status)
+        self.connection_status.show()
+
+    @Slot(str)
+    def _connect(self, device_id):
+        info = self.sessions.get(device_id)
+        if info and info.status == SessionStatus.CONNECTED:
+            self.select_device(device_id)
+            return
+        self._pending_device = device_id
+        self.controller.connect_device(device_id)
+
+    @Slot(object)
+    def _reconnect(self, device):
+        self._pending_device = device.id
+        self.controller.reconnect_device(device)
+
+    @Slot(object)
+    def on_devices(self, devices):
+        self.connections.on_devices(devices)
+
+    @Slot(object)
+    def on_session(self, info):
+        device_id = info.device.id
+        self.sessions[device_id] = info
+        self.connections.on_session(info)
+        self.sidebar.on_session(info)
+        page = self.workspaces.get(device_id)
+        if info.status == SessionStatus.CONNECTED:
+            previous_feature = page.current_feature if page else None
+            if page is not None:
+                self.pages.removeWidget(page)
+                page.deleteLater()
+            page = DeviceWorkspace(info, self.controller, self.features, self.pages)
+            if previous_feature:
+                page.set_feature(previous_feature)
+            self.workspaces[device_id] = page
+            self.pages.addWidget(page)
+            self.known_devices[device_id] = info.device
+            if self.device_store:
+                self.device_store.save(self.known_devices.values())
+        elif page is not None:
+            page.on_session(info)
+
+        activate = (
+            self.selected_device_id is None
+            or (device_id == self._pending_device and info.status == SessionStatus.CONNECTED)
+        )
+        if activate:
+            self.selected_device_id = device_id
+            self.sidebar.select_device(device_id)
+        if self.selected_device_id == device_id:
+            self._refresh_tabs(show_workspace=activate and info.status == SessionStatus.CONNECTED)
+        if device_id == self._pending_device and info.status in (
+            SessionStatus.CONNECTED, SessionStatus.DISCONNECTED, SessionStatus.FAILED
+        ):
+            self._pending_device = None
+        self.statusBar().showMessage(f"{info.device.name}: {info.status.value}")
+
+    @Slot(str, str, object)
+    def on_state(self, device_id, profile_id, state):
+        info = self.sessions.get(device_id)
+        if info is None or info.status != SessionStatus.CONNECTED:
+            return
+        page = self.workspaces.get(device_id)
+        if page is not None:
+            page.on_state(profile_id, state)
+
+    @Slot(str)
+    def on_error(self, message):
+        self.connections.show_error(message)
+        self.statusBar().showMessage(message)
+
+    @Slot(bool)
+    def on_scanning(self, active):
+        self.connections.on_scanning(active)
+
+    @Slot()
+    def activate(self):
+        if self.isMinimized():
+            self.showNormal()
+        else:
+            self.show()
+        self.raise_()
+        self.activateWindow()
+
+    @Slot()
+    def on_stopped(self):
+        self._allow_close = True
+        if self._closing:
+            QTimer.singleShot(0, self.close)
+
+    def closeEvent(self, event):
+        if self._allow_close or self.controller.is_stopped:
+            event.accept()
+            return
+        event.ignore()
+        if not self._closing:
+            self._closing = True
+            self.setEnabled(False)
+            self.statusBar().showMessage("Disconnecting boards…")
+            self.controller.shutdown()

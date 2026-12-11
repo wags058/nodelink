@@ -1,0 +1,195 @@
+"""Own independent device sessions on one persistent asyncio loop."""
+
+import asyncio
+from dataclasses import dataclass, replace
+from typing import Callable
+
+from nodelink.core.contracts import (
+    DeviceInfo, DeviceProfile, SessionInfo, SessionStatus, Transport,
+)
+
+
+@dataclass
+class HubEvents:
+    devices: Callable[[list[DeviceInfo]], None]
+    session: Callable[[SessionInfo], None]
+    state: Callable[[str, str, object], None]
+    error: Callable[[str], None]
+    scanning: Callable[[bool], None]
+
+
+class DeviceHub:
+    def __init__(self, transports: dict[str, Transport], profiles, events: HubEvents):
+        self.transports = transports
+        self.profiles: tuple[DeviceProfile, ...] = tuple(profiles)
+        self.events = events
+        self.devices: dict[str, DeviceInfo] = {}
+        self.sessions: dict[str, SessionInfo] = {}
+        self._tasks: dict[str, asyncio.Task] = {}
+        self._connections = {}
+        self._scanning = False
+        self._scan_complete = asyncio.Event()
+        self._scan_complete.set()
+        self._closing = False
+
+    def _session(self, info: SessionInfo):
+        self.sessions[info.device.id] = info
+        self.events.session(info)
+
+    async def scan(self):
+        if self._scanning or self._closing:
+            return
+        self._scanning = True
+        self._scan_complete.clear()
+        self.events.scanning(True)
+        try:
+            results = await asyncio.gather(
+                *(transport.discover() for transport in self.transports.values()),
+                return_exceptions=True,
+            )
+            discovered = []
+            for result in results:
+                if isinstance(result, BaseException):
+                    self.events.error(f"Discovery failed: {result}")
+                    continue
+                discovered.extend(result)
+            for device in discovered:
+                self.devices[device.id] = device
+            self.events.devices(sorted(discovered, key=lambda item: (item.name, item.id)))
+        finally:
+            self._scanning = False
+            self._scan_complete.set()
+            self.events.scanning(False)
+
+    async def connect(self, device_id: str):
+        if self._closing or device_id in self._tasks:
+            return
+        device = self.devices[device_id]
+        self._session(SessionInfo(device, SessionStatus.CONNECTING))
+        self._tasks[device_id] = asyncio.create_task(self._run_session(device))
+
+    async def reconnect(self, device: DeviceInfo):
+        if self._closing or device.id in self._tasks:
+            return
+        self._session(SessionInfo(device, SessionStatus.CONNECTING))
+        self._tasks[device.id] = asyncio.create_task(self._resolve_session(device))
+
+    async def _resolve_session(self, device: DeviceInfo):
+        try:
+            # A remembered identity needs a fresh transport-native discovery object.
+            if device.id not in self.devices:
+                if self._scanning:
+                    await self._scan_complete.wait()
+                else:
+                    await self.scan()
+            if device.id not in self.devices:
+                raise RuntimeError("Device not found. Check that it is advertising and try again.")
+            await self._run_session(self.devices[device.id])
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:
+            self._session(SessionInfo(device, SessionStatus.FAILED, error=str(exc)))
+            self.events.error(f"{device.name}: {exc}")
+        finally:
+            if self._tasks.get(device.id) is asyncio.current_task():
+                self._tasks.pop(device.id, None)
+                if self.sessions[device.id].status != SessionStatus.FAILED:
+                    self._session(SessionInfo(device, SessionStatus.DISCONNECTED))
+
+    async def _run_session(self, device: DeviceInfo):
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        failures = []
+        latest = {}
+
+        def disconnected():
+            loop.call_soon_threadsafe(stop.set)
+
+        connection = None
+        active = True
+        try:
+            connection = self.transports[device.transport].create_connection(
+                device, disconnected
+            )
+            self._connections[device.id] = connection
+            await connection.open()
+            profiles = [profile for profile in self.profiles if profile.matches(connection)]
+            capabilities = frozenset(
+                capability for profile in profiles for capability in profile.capabilities
+            )
+            self._session(SessionInfo(
+                device, SessionStatus.CONNECTED, capabilities,
+                tuple(profile.id for profile in profiles),
+                tuple(sorted(connection.services)),
+            ))
+
+            for profile in profiles:
+                def receive(data: bytes, profile=profile):
+                    if not active:
+                        return
+                    try:
+                        state = profile.decode(data)
+                        old = latest.get(profile.id)
+                        if old is None or profile.is_newer(state, old):
+                            latest[profile.id] = state
+                            self.events.state(device.id, profile.id, state)
+                    except Exception as exc:
+                        failures.append(f"{profile.title} state error: {exc}")
+                        stop.set()
+
+                await connection.subscribe(profile.state_channel, receive)
+                receive(await connection.read(profile.state_channel))
+
+            await stop.wait()
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:
+            failures.append(str(exc))
+        finally:
+            active = False
+            if connection is not None:
+                try:
+                    async with asyncio.timeout(10):
+                        await connection.close()
+                except Exception as exc:
+                    failures.append(f"Disconnect failed: {exc}")
+            self._connections.pop(device.id, None)
+            self._tasks.pop(device.id, None)
+            error = "; ".join(failures)
+            status = SessionStatus.FAILED if error else SessionStatus.DISCONNECTED
+            self._session(SessionInfo(device, status, error=error))
+            if error:
+                self.events.error(f"{device.name}: {error}")
+
+    async def disconnect(self, device_id: str):
+        task = self._tasks.get(device_id)
+        if task is not None:
+            info = self.sessions[device_id]
+            if info.status != SessionStatus.DISCONNECTING:
+                self._session(replace(info, status=SessionStatus.DISCONNECTING))
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            # A task cancelled before its first step cannot run its finally block.
+            if self._tasks.get(device_id) is task:
+                self._tasks.pop(device_id, None)
+                self._session(SessionInfo(
+                    self.sessions[device_id].device, SessionStatus.DISCONNECTED
+                ))
+
+    async def send_command(self, device_id: str, profile_id: str, payload: bytes):
+        info = self.sessions.get(device_id)
+        if info is None or info.status != SessionStatus.CONNECTED:
+            raise RuntimeError("The selected board is not connected.")
+        if profile_id not in info.profile_ids:
+            raise ValueError("This board does not support the selected feature.")
+        profile = next(item for item in self.profiles if item.id == profile_id)
+        if profile.command_channel is None:
+            raise ValueError("This profile does not accept commands.")
+        await self._connections[device_id].write(profile.command_channel, payload)
+
+    async def close(self):
+        self._closing = True
+        await asyncio.gather(
+            *(self.disconnect(device_id) for device_id in list(self._tasks)),
+            return_exceptions=True,
+        )

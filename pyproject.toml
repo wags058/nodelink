@@ -1,0 +1,24 @@
+[project]
+name = "nodelink"
+version = "0.1.0"
+description = "A modular desktop workbench for connected microcontrollers."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["PySide6>=6.12.1", "bleak>=3.1.0"]
+
+[project.gui-scripts]
+nodelink = "nodelink.app:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest>=9.2.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "gui: GUI tests using Qt without a physical board",
+    "hardware: opt-in integration tests against an explicitly selected board",
+]
