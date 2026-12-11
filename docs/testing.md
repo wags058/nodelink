@@ -30,6 +30,10 @@ cd C:\git_projects\nodelink
   and bounded reconstruction after long-hidden gaps.
 - Saved-device tests include discovery failure/retry and cancellation; repeated
   disconnect requests must wait for cleanup instead of interrupting it.
+- Diagnostic tests cover bounded per-board history, UTC/CSV quoting, stale-state
+  suppression, request versus acknowledgment logging, failed batches, connection
+  failures, GUI-thread delivery, pause/resume, clear isolation, offline access,
+  reconnect history, export cancellation/errors/snapshot timing, and both themes.
 - Qt GUI tests use the offscreen platform and need no physical board.
 - Hardware-marked tests are skipped unless explicitly enabled.
 

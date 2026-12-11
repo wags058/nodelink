@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import dataclass, replace
 from typing import Callable
 
+from nodelink.core.diagnostics import DiagnosticEvent, MESSAGE_LIMIT
 from nodelink.core.contracts import (
     DeviceInfo, DeviceProfile, SessionInfo, SessionStatus, Transport,
 )
@@ -16,6 +17,7 @@ class HubEvents:
     state: Callable[[str, str, object], None]
     error: Callable[[str], None]
     scanning: Callable[[bool], None]
+    diagnostic: Callable[[DiagnosticEvent], None] = lambda event: None
 
 
 class DeviceHub:
@@ -33,8 +35,16 @@ class DeviceHub:
         self._scan_complete.set()
         self._closing = False
 
+    def _diagnostic(self, device_id, kind, message, profile_id=""):
+        self.events.diagnostic(DiagnosticEvent(
+            device_id, kind, str(message)[:MESSAGE_LIMIT], profile_id,
+        ))
+
     def _session(self, info: SessionInfo):
         self.sessions[info.device.id] = info
+        self._diagnostic(info.device.id, "Connection", info.status.value)
+        if info.error:
+            self._diagnostic(info.device.id, "Error", info.error)
         self.events.session(info)
 
     async def scan(self):
@@ -134,6 +144,7 @@ class DeviceHub:
                         old = latest.get(profile.id)
                         if old is None or profile.is_newer(state, old):
                             latest[profile.id] = state
+                            self._diagnostic(device.id, "State", str(state), profile.id)
                             self.events.state(device.id, profile.id, state)
                     except Exception as exc:
                         failures.append(f"{profile.title} state error: {exc}")
@@ -183,6 +194,17 @@ class DeviceHub:
         await self.send_commands(device_id, profile_id, (payload,))
 
     async def send_commands(self, device_id: str, profile_id: str, payloads):
+        """Log device-scoped errors while preserving command failure behavior."""
+        try:
+            await self._send_commands(device_id, profile_id, payloads)
+        except asyncio.CancelledError:
+            self._diagnostic(device_id, "Error", "Command batch cancelled.", profile_id)
+            raise
+        except Exception as exc:
+            self._diagnostic(device_id, "Error", f"Command failed: {exc}", profile_id)
+            raise
+
+    async def _send_commands(self, device_id: str, profile_id: str, payloads):
         """Write a group in order without interleaving other commands to this board."""
         packets = tuple(bytes(payload) for payload in payloads)
         info = self.sessions.get(device_id)
@@ -200,7 +222,19 @@ class DeviceHub:
                 if (self._closing or self._connections.get(device_id) is not connection
                         or self.sessions[device_id].status != SessionStatus.CONNECTED):
                     raise RuntimeError("The board disconnected before commands completed.")
+                packet = payload[:128].hex(" ")
+                if len(payload) > 128:
+                    packet += f" ... ({len(payload)} bytes)"
+                self._diagnostic(
+                    device_id, "Command requested",
+                    f"Write [{packet}] to {profile.command_channel}", profile_id,
+                )
                 await connection.write(profile.command_channel, payload)
+                self._diagnostic(
+                    device_id, "Command sent",
+                    f"Write [{packet}] acknowledged; application is confirmed by reported state.",
+                    profile_id,
+                )
 
     async def close(self):
         self._closing = True

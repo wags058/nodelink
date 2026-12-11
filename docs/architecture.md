@@ -48,7 +48,7 @@ device dropdown and list share one selection. DeviceStore persists successful
 device identities using QSettings; it stores no active connection state.
 Saved devices start offline. Reconnecting resolves a saved identity through the
 transport's discovery path when the worker has no native discovery object.
-Disconnecting removes feature tabs for that board but keeps it available to reconnect.
+Disconnecting hides live feature tabs and keeps Diagnostics available for inspection and export.
 
 ui/theme.py owns the palette and styling. ui/single_instance.py uses a per-user
 process lock and local activation channel before starting the connection worker,
@@ -70,6 +70,35 @@ ui/theme.py defines the Light/Dark color tokens, palette roles, and shared style
 Additional settings can be implemented as separate widgets added to
 SettingsPage.sections, with persistence methods added to AppPreferences. They do
 not require changes to transports or firmware profiles.
+
+## Per-device diagnostics
+
+core/diagnostics.py defines immutable UTC-timestamped DiagnosticEvent records,
+a bounded DiagnosticHistory, and CSV snapshot export. DeviceHub emits diagnostic
+events where session changes, accepted state snapshots, and GATT writes actually
+occur. It records requests before attempting writes, and successful acknowledgments
+after writes return. Command validation/write failures remain exceptions and are
+also recorded against the originating device. Stale/duplicate state snapshots do
+not create diagnostic state events. Acknowledgments do not imply applied settings.
+
+AppController routes worker events through a Qt signal to the decorated record
+slot in ui/diagnostics.py. That GUI-owned DiagnosticsStore holds the latest 1,000
+events per device independently of workspace lifetime. Messages are capped at
+4,096 characters and command hex previews at 128 bytes. Global discovery failures
+continue through the existing operation_failed path rather than being assigned to
+an arbitrary board.
+
+features/diagnostics.py is an automatically discovered generic feature. Its
+read-only table refreshes at most every 100 ms while visible; hidden views do not
+repaint. Pausing holds an immutable view snapshot while the store continues to
+record and evict old events. Clear affects only the selected device. CSV export
+captures the displayed snapshot before opening the save dialog and reports file
+errors within the panel without clearing history.
+
+Offline workspaces expose only Diagnostics, including for a failed first
+connection. Rebuilding a workspace after reconnect uses the shared store so the
+earlier connection history remains inspectable. Logs are not saved automatically
+or restored across application restarts.
 
 ## Add a feature tab
 

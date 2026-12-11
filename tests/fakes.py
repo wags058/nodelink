@@ -87,6 +87,7 @@ class Recording:
         self.states = []
         self.errors = []
         self.scanning = []
+        self.diagnostics = []
 
     def events(self):
         return HubEvents(
@@ -95,6 +96,7 @@ class Recording:
             lambda device, profile, state: self.states.append((device, profile, state)),
             self.errors.append,
             self.scanning.append,
+            self.diagnostics.append,
         )
 
 

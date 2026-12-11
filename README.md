@@ -9,6 +9,7 @@ capabilities that board exposes.
 
 - A single main window with a persistent device sidebar.
 - A global Settings page with saved Light/Dark appearance modes.
+- Per-device Diagnostics with timestamped events, pause/clear, and CSV export.
 - Scan nearby BLE devices into a searchable results dropdown.
 - Connect, disconnect, and reconnect individual boards.
 - Remember successfully connected boards across application restarts.
@@ -40,6 +41,29 @@ NodeLink opens. This is an application preference, independent of the selected
 board. Use **+ Connect a device** or select a sidebar device to leave Settings.
 Connections, pending sequence choices, and each board's feature selection are
 preserved while viewing Settings.
+
+## Device diagnostics
+
+Select a board, then open **Diagnostics**. Its event table records connection
+changes, command requests, successful writes, reported state updates, and errors.
+Times are shown in UTC. Command rows include the profile and packet bytes;
+a successful write is separate from the state subsequently reported by firmware.
+
+Each board keeps its own latest 1,000 events, including activity before opening
+the tab. History remains available after disconnects and failed connections, and
+continues across reconnects until NodeLink closes. Select an offline board in the
+sidebar to inspect its Diagnostics tab. Only Diagnostics is available offline.
+
+**Pause view** freezes the displayed rows while recording continues. **Resume
+view** shows the latest retained events. **Clear log** clears only this board,
+including while paused. **Export CSV** saves a snapshot of the displayed rows,
+with UTC timestamps, device IDs, event types, profiles, and details. Exporting
+while paused saves the frozen view. Events arriving while the save dialog is
+open are recorded but are not added to that export.
+
+History is held in memory; export a session you want to keep before closing
+NodeLink. Shared discovery failures remain on the connection page, since a
+general scan error cannot be attributed to a specific board.
 
 ## Pattern preview
 

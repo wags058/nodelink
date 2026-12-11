@@ -139,8 +139,11 @@ class MainWindow(QMainWindow):
         self.tabs.blockSignals(True)
         while self.tabs.count():
             self.tabs.removeTab(0)
-        if connected:
-            for feature_id, title in page.features:
+        available = page.features if page else []
+        if not connected:
+            available = [(key, title) for key, title in available if key == "diagnostics"]
+        if available:
+            for feature_id, title in available:
                 index = self.tabs.addTab(title)
                 self.tabs.setTabData(index, feature_id)
             feature_index = next((
@@ -151,10 +154,10 @@ class MainWindow(QMainWindow):
         self.tabs.blockSignals(False)
 
         if show_workspace:
-            self._page_mode = "device" if connected and self.tabs.count() else "connections"
+            self._page_mode = "device" if available else "connections"
         if self._page_mode == "settings":
             self.show_settings()
-        elif self._page_mode == "connections" or not connected or not self.tabs.count():
+        elif self._page_mode == "connections" or not available:
             self.show_connections()
         else:
             self._tab_changed(self.tabs.currentIndex())
@@ -165,7 +168,9 @@ class MainWindow(QMainWindow):
             return
         page = self.workspaces.get(self.selected_device_id)
         info = self.sessions.get(self.selected_device_id)
-        if page is None or info is None or info.status != SessionStatus.CONNECTED:
+        if page is None or info is None:
+            return
+        if info.status != SessionStatus.CONNECTED and self.tabs.tabData(index) != "diagnostics":
             return
         self._page_mode = "device"
         self.sidebar.settings_button.setChecked(False)
@@ -174,7 +179,7 @@ class MainWindow(QMainWindow):
         self.tabs.show()
         self.device_title.setText(info.device.name)
         self.connection_status.setText(info.status.value)
-        self.connection_status.setProperty("connected", True)
+        self.connection_status.setProperty("connected", info.status == SessionStatus.CONNECTED)
         self.connection_status.style().unpolish(self.connection_status)
         self.connection_status.style().polish(self.connection_status)
         self.connection_status.show()
@@ -219,6 +224,11 @@ class MainWindow(QMainWindow):
                 self.device_store.save(self.known_devices.values())
         elif page is not None:
             page.on_session(info)
+        elif info.status in (SessionStatus.FAILED, SessionStatus.DISCONNECTED):
+            # Keep connection failures inspectable even before a first successful link.
+            page = DeviceWorkspace(info, self.controller, self.features, self.pages)
+            self.workspaces[device_id] = page
+            self.pages.addWidget(page)
 
         activate = (
             self.selected_device_id is None

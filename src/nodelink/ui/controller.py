@@ -7,18 +7,22 @@ import threading
 from PySide6.QtCore import QObject, Signal, Slot
 
 from nodelink.core.hub import DeviceHub, HubEvents
+from nodelink.ui.diagnostics import DiagnosticsStore
 
 
 class AppController(QObject):
     devices_found = Signal(object)
     session_changed = Signal(object)
     state_changed = Signal(str, str, object)
+    diagnostic_event = Signal(object)
     operation_failed = Signal(str)
     scanning_changed = Signal(bool)
     stopped = Signal()
 
     def __init__(self, transports, profiles, parent=None):
         super().__init__(parent)
+        self.diagnostics = DiagnosticsStore(self)
+        self.diagnostic_event.connect(self.diagnostics.record)
         self._definitions = tuple(transports)
         self._profiles = tuple(profiles)
         self._ready = threading.Event()
@@ -56,6 +60,7 @@ class AppController(QObject):
             state=self.state_changed.emit,
             error=self.operation_failed.emit,
             scanning=self.scanning_changed.emit,
+            diagnostic=self.diagnostic_event.emit,
         )
         self._hub = DeviceHub(
             {definition.id: definition.factory() for definition in self._definitions},

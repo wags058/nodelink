@@ -10,6 +10,7 @@ from nodelink.ui.preferences import DeviceStore
 from PySide6.QtCore import QSettings
 from nodelink.protocols.lumaseq import SequencerMode, SequencerState
 from nodelink.ui.controller import AppController
+from nodelink.ui.diagnostics import DiagnosticsStore
 from nodelink.ui.window import MainWindow
 from tests.fakes import FakeTransport
 
@@ -20,12 +21,15 @@ class FakeController(QObject):
     devices_found = Signal(object)
     session_changed = Signal(object)
     state_changed = Signal(str, str, object)
+    diagnostic_event = Signal(object)
     operation_failed = Signal(str)
     scanning_changed = Signal(bool)
     stopped = Signal()
 
     def __init__(self):
         super().__init__()
+        self.diagnostics = DiagnosticsStore(self)
+        self.diagnostic_event.connect(self.diagnostics.record)
         self.is_stopped = False
         self.calls = []
 
@@ -103,13 +107,13 @@ def test_feature_tabs_and_state_are_isolated_per_board(qapp):
         qapp.processEvents()
 
 
-def test_unknown_profile_only_gets_generic_overview(qapp):
+def test_unknown_profile_gets_generic_overview_and_diagnostics(qapp):
     controller = FakeController()
     window = MainWindow(controller, load_extensions()[2])
     device = FakeTransport().devices[0]
     try:
         controller.session_changed.emit(SessionInfo(device, SessionStatus.CONNECTED))
-        assert set(window.workspaces[device.id].panels) == {"overview"}
+        assert set(window.workspaces[device.id].panels) == {"overview", "diagnostics"}
     finally:
         window.close()
         qapp.processEvents()
@@ -204,10 +208,11 @@ def test_sidebar_selection_and_feature_tabs_follow_one_board(qapp):
 
         controller.session_changed.emit(SessionInfo(a, SessionStatus.DISCONNECTED))
         assert window.selected_device_id == b.id
-        assert window.tabs.count() == 2
+        assert window.tabs.count() == 3
         window.select_device(a.id)
-        assert window.tabs.count() == 0
-        assert window.pages.currentWidget() is window.connections
+        assert window.tabs.count() == 1
+        assert window.tabs.tabText(0) == "Diagnostics"
+        assert window.pages.currentWidget() is window.workspaces[a.id]
         assert window.sidebar.reconnect_button.isEnabled()
         assert not window.sidebar.disconnect_button.isEnabled()
     finally:
@@ -301,7 +306,7 @@ def test_add_device_opens_discovery_and_clicking_selected_board_returns(qapp):
         window.tabs.setCurrentIndex(1)
         assert window.pages.currentWidget() is window.workspaces[a.id]
         assert [window.tabs.tabText(i) for i in range(window.tabs.count())] == [
-            "Overview", "LumaSeq"
+            "Overview", "LumaSeq", "Diagnostics"
         ]
 
         QTest.mouseClick(window.sidebar.add_button, Qt.MouseButton.LeftButton)
