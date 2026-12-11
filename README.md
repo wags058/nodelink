@@ -18,7 +18,8 @@ capabilities that board exposes.
 - Automatically discovered feature tabs, firmware profiles, and transports.
 - Live LumaSeq mode, running status, and interval from reads and notifications.
 - Per-board pattern, speed, and Start/Stop controls.
-- Four colored LED traces with scrolling history and estimated LED indicators.
+- Four colored LED traces with scrolling history and LED indicators.
+- Firmware-reported LED timing when available, with an estimated preview for older firmware.
 - Compact controls and reported-state strip with a responsive timing display.
 - Software tests with simulated boards and opt-in physical-board checks.
 
@@ -65,9 +66,35 @@ History is held in memory; export a session you want to keep before closing
 NodeLink. Shared discovery failures remain on the connection page, since a
 general scan error cannot be attributed to a specific board.
 
-## Pattern preview
+## LED timing and legacy preview
 
-The LumaSeq tab includes an illustrative digital timing diagram for LED0-LED3.
+New firmware exposes a separate, versioned LED timing characteristic. NodeLink
+automatically selects **LED timing / board reports** when that channel is present.
+Each report contains the LED mask, running status, sequence, and 64-bit board
+uptime in ms. The timestamp follows successful GPIO writes; this is firmware
+timing rather than electrical measurement at the pins.
+
+The graph uses board timestamps, so delayed BLE delivery does not stretch edge
+spacing. Its right edge is **LATEST**, the newest received board report, rather
+than a claim of synchronization with the PC clock. It never generates extra
+edges between reports. Missing sequences leave a blank gap and marker; Diagnostics
+records the gap and timing. A running stream without recent updates shows
+**STALE** and unknown indicators. An advertised timing stream with no valid sample
+shows **WAITING**. Invalid packets or a timing subscription failure are logged
+without disabling controls.
+
+Each board has independent timing history. Disconnect/reconnect clears its
+waveform and starts a fresh comparison. History is bounded to eight seconds;
+stopped time remains part of the board timeline. Only subscribed clients receive
+timing notifications. Firmware drops oldest unsent reports if its bounded queue
+fills. Sequence gaps mean missing accepted reports, not measured radio packet
+loss. Board uptime and host receipt timestamps use different clocks and do not
+directly measure one-way BLE latency.
+
+### Older firmware
+
+When the timing channel is absent, NodeLink retains its illustrative diagram
+for LED0-LED3, labeled **Pattern preview**.
 It follows the board's reported mode, interval, and running state. Pending
 dropdown edits do not change the diagram. Chase shows sequential pulses;
 Alternating pairs shows LED0/LED2 switching with LED1/LED3.
@@ -81,9 +108,8 @@ Stop holds the captured history and turns the indicators off. Start resumes the
 capture without erasing its history; stopped time is excluded from the held capture.
 Only the visible running preview repaints; switching tabs does not reset its clock.
 
-This is a pattern preview, not measured LED telemetry. Current firmware reports
-settings rather than LED transitions or a shared timing reference, so the preview's
-phase can differ from the physical LEDs. Its local phase resets when a reported
+On this legacy path the preview is estimated from settings, so its phase can
+differ from the physical LEDs. Its local phase resets when a reported
 pattern/interval changes or playback starts. Disconnecting clears it.
 
 ## Run on Windows

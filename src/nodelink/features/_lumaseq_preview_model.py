@@ -25,7 +25,7 @@ def mask_at_step(mode, step):
 @dataclass(frozen=True)
 class Transition:
     time_ms: float
-    mask: int
+    mask: int | None
 
 
 @dataclass(frozen=True)
@@ -39,7 +39,7 @@ class PreviewFrame:
     time_ms: float
     elapsed_ms: float
     state: object
-    mask: int
+    mask: int | None
     transitions: tuple
     markers: tuple
 
@@ -53,7 +53,7 @@ class PreviewFrame:
                    if index + 1 < len(self.transitions) else self.time_ms)
             end = min(end, self.time_ms)
             start = max(point.time_ms, cutoff)
-            if end > start:
+            if end > start and point.mask is not None:
                 result.append((start, end, point.mask))
         return tuple(result)
 

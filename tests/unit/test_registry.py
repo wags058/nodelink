@@ -8,7 +8,7 @@ from nodelink.core.registry import validate_plugins
 def test_builtin_extensions_are_discovered():
     transports, profiles, features = load_extensions()
     assert {"ble"} <= {item.id for item in transports}
-    assert {"lumaseq"} <= {item.id for item in profiles}
+    assert {"lumaseq", "lumaseq.timing"} <= {item.id for item in profiles}
     assert {"overview", "lumaseq", "diagnostics"} <= {item.id for item in features}
 
 

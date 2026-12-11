@@ -56,7 +56,7 @@ class LumaSeqPanel(FeaturePanel):
         )
         self.waveform = LumaSeqWaveform(content)
         note = QLabel(
-            "Choose settings, then press Start. The preview follows reported settings.", content
+            "Choose settings, then press Start. Timing source is shown above the waveform.", content
         )
         note.setObjectName("muted")
         note.setWordWrap(True)
@@ -85,12 +85,17 @@ class LumaSeqPanel(FeaturePanel):
         self.connection_label.setText(
             "Settings reported by board" if connected else info.status.value
         )
+        if connected:
+            self.waveform.set_timing_available("lumaseq.timing" in info.capabilities)
         if not connected:
             for label in (self.mode_label, self.running_label, self.interval_label):
                 label.setText("--")
             self.waveform.clear()
 
     def on_state(self, profile_id, state):
+        if profile_id == "lumaseq.timing":
+            self.waveform.set_timing(state)
+            return
         if profile_id != "lumaseq":
             return
         self.mode_label.setText(

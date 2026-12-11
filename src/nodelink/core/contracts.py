@@ -70,6 +70,8 @@ class DeviceProfile:
     capabilities: frozenset[str]
     decode: Callable[[bytes], object]
     is_newer: Callable[[object, object], bool]
+    fatal_state_errors: bool = True
+    diagnose_update: Callable[[object, object | None], tuple[str, ...]] | None = None
 
     def matches(self, connection: Connection) -> bool:
         required = {self.state_channel}

@@ -35,6 +35,10 @@ cd C:\git_projects\nodelink
   failures, GUI-thread delivery, pause/resume, clear isolation, offline access,
   reconnect history, export cancellation/errors/snapshot timing, and both themes.
 - Qt GUI tests use the offscreen platform and need no physical board.
+- Reported-timing tests cover packet validation, 64-bit uptime, sequence rollover,
+  delayed delivery, missing-data gaps, stale indicators, bounded history, legacy
+  fallback, hidden tabs, reconnect resets, initial read/notify races, optional stream
+  failure isolation, and delivery through the real Qt worker bridge.
 - Hardware-marked tests are skipped unless explicitly enabled.
 
 ## NodeLink hardware integration tests
@@ -57,7 +61,10 @@ write order, repeated Start, disconnect/reconnect, and retained settings. It als
 checks that the preview consumes the applied state and clears on disconnect. It restores the
 original mode, interval, and running setting in a finally block. It does not
 restore the exact LED phase, and none of these tests flash firmware.
-The other two hardware tests do not intentionally change pattern settings.
+The other existing hardware tests do not intentionally change pattern settings.
+The optional timing test reads and subscribes without changing playback; it skips
+legacy firmware. It checks packet validity and snapshot ordering, not electrical
+timing accuracy or BLE latency.
 
 Add profile-specific hardware tests as new firmware capabilities are introduced.
 Tests that change settings should restore them in a finally block. Multi-board

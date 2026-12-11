@@ -1,5 +1,7 @@
 """A lightweight four-channel timing preview, painted with Qt."""
 
+from time import monotonic
+
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient,
@@ -9,6 +11,9 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 from nodelink.features._lumaseq_preview_model import (
     HISTORY_WINDOW_MS, PreviewClock, pattern_steps,
 )
+
+
+from nodelink.features._lumaseq_reported_model import ReportedClock
 
 
 COLORS = ("#49d9d0", "#f4c66b", "#a797ff", "#ff8f9c")
@@ -24,13 +29,38 @@ class LumaSeqWaveform(QWidget):
         )
         self.setMinimumHeight(284)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.model = PreviewClock() if clock is None else PreviewClock(clock)
+        self._clock = monotonic if clock is None else clock
+        self.telemetry_enabled = False
+        self.model = PreviewClock(self._clock)
         self.timer = QTimer(self)
         self.timer.setInterval(33)
         self.timer.timeout.connect(self.update)
 
     def sizeHint(self):
         return QSize(720, 310)
+
+    def set_timing_available(self, enabled):
+        if self.telemetry_enabled == enabled:
+            return
+        state = self.model.state
+        self.telemetry_enabled = enabled
+        self.model = ReportedClock(self._clock) if enabled else PreviewClock(self._clock)
+        self.setAccessibleName("Firmware-reported LED timing" if enabled else "Four LED timing preview")
+        self.setAccessibleDescription(
+            "LED updates timestamped by firmware, with gaps for missing reports."
+            if enabled else
+            "Illustrative timing derived from board settings. Hardware LED phase is not synchronized."
+        )
+        if state is not None:
+            self.model.observe(state)
+        self._sync_timer()
+        self.update()
+
+    def set_timing(self, sample):
+        if self.telemetry_enabled:
+            self.model.observe_timing(sample)
+            self._sync_timer()
+            self.update()
 
     def set_state(self, state):
         self.model.observe(state)
@@ -44,7 +74,11 @@ class LumaSeqWaveform(QWidget):
 
     def _sync_timer(self):
         state = self.model.state
-        if self.isVisible() and state is not None and state.running:
+        if self.telemetry_enabled:
+            running = self.model.sample is not None and self.model.sample.running
+        else:
+            running = state is not None and state.running
+        if self.isVisible() and running:
             self.timer.start()
         else:
             self.timer.stop()
@@ -97,15 +131,27 @@ class LumaSeqWaveform(QWidget):
 
         frame = self.model.snapshot()
         state = frame.state
-        running = state is not None and state.running
+        known = frame.mask is not None
+        if self.telemetry_enabled:
+            sample = self.model.sample
+            stale = self.model.stale
+            running = sample is not None and sample.running and not stale
+            title = "LED timing / board reports"
+            subtitle = "Board timestamps / latest received LED report"
+            status = ("WAITING" if sample is None else "STALE" if stale else
+                      "RUNNING" if sample.running else "STOPPED")
+        else:
+            running = state is not None and state.running
+            title = "Pattern preview / scrolling history"
+            subtitle = "Derived timing / hardware phase is not synchronized"
+            status = "RUNNING" if running else "STOPPED" if state else "NO STATE"
         painter.setFont(self._font(12, bold=True))
         painter.setPen(QColor("#edf5fc"))
-        painter.drawText(QRectF(22, 15, width - 44, 24), Qt.AlignmentFlag.AlignLeft, "Pattern preview / scrolling history")
+        painter.drawText(QRectF(22, 15, width - 44, 24), Qt.AlignmentFlag.AlignLeft, title)
         painter.setFont(self._font(8))
         painter.setPen(QColor("#8fa5bb"))
         painter.drawText(QRectF(22, 42, width - 44, 18), Qt.AlignmentFlag.AlignLeft,
-                         "Derived timing / hardware phase is not synchronized")
-        status = "RUNNING" if running else "STOPPED" if state else "NO STATE"
+                         subtitle)
         badge = QRectF(width - 116, 17, 94, 24)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor("#153e42" if running else "#273747"))
@@ -120,7 +166,7 @@ class LumaSeqWaveform(QWidget):
         plot_width = max(1.0, right - left)
         elapsed = frame.time_ms
         window_start = elapsed - HISTORY_WINDOW_MS
-        mask = frame.mask
+        mask = frame.mask or 0
 
         def x_at(time_ms):
             return left + (time_ms - window_start) / HISTORY_WINDOW_MS * plot_width
@@ -170,26 +216,28 @@ class LumaSeqWaveform(QWidget):
             painter.drawText(QRectF(37, mid - 15, 50, 18), Qt.AlignmentFlag.AlignLeft, f"LED {row}")
             painter.setFont(self._font(7, mono=True))
             painter.setPen(color if on else QColor("#6b8196"))
-            painter.drawText(QRectF(37, mid + 3, 45, 16), Qt.AlignmentFlag.AlignLeft, "ON" if on else "OFF")
+            painter.drawText(QRectF(37, mid + 3, 45, 16), Qt.AlignmentFlag.AlignLeft, "?" if not known else "ON" if on else "OFF")
 
             path = QPainterPath()
             started = False
+            previous_end = None
             for start_ms, end_ms, sample_mask in segments:
                 x1, x2 = max(left, x_at(start_ms)), min(right, x_at(end_ms))
                 y = high if sample_mask & (1 << row) else low
-                if not started:
+                if not started or (previous_end is not None and start_ms > previous_end + 1e-7):
                     path.moveTo(x1, y)
                     started = True
                 else:
                     path.lineTo(x1, y)
                 path.lineTo(x2, y)
+                previous_end = end_ms
                 if y == high:
                     fill = QColor(color)
                     fill.setAlpha(20 if running else 8)
                     painter.fillRect(QRectF(x1, high, max(0, x2 - x1), low - high), fill)
             # Include a transition received exactly at NOW, without inventing
             # any segment to its right.
-            if started:
+            if started and known and previous_end >= frame.time_ms - 1e-7:
                 path.lineTo(right, high if mask & (1 << row) else low)
             trace = QColor(color)
             trace.setAlpha(245 if running else 115)
@@ -197,7 +245,7 @@ class LumaSeqWaveform(QWidget):
                                 Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPath(path)
-            if state is not None:
+            if known and (state is not None or self.telemetry_enabled):
                 point = QPointF(right, high if on else low)
                 if running:
                     self._glow(painter, point, color, 10)
@@ -213,7 +261,7 @@ class LumaSeqWaveform(QWidget):
         for division in range(0, 9, 2):
             x = left + division / 8 * plot_width
             age = int(-HISTORY_WINDOW_MS + division / 8 * HISTORY_WINDOW_MS)
-            label = "NOW" if age == 0 else str(age)
+            label = ("LATEST" if self.telemetry_enabled else "NOW") if age == 0 else str(age)
             if division == 0:
                 x += 16
             elif division == 8:
@@ -228,6 +276,9 @@ class LumaSeqWaveform(QWidget):
             cycle_ms = len(pattern_steps(state.mode)) * state.interval_ms
             painter.setFont(self._font(7.5, mono=True))
             painter.setPen(QColor("#9eb1c4"))
-            text = f"8s history   |   {cycle_ms / 1000:.2f}s / cycle"
+            if self.telemetry_enabled and self.model.sample is not None:
+                text = f"Board: {self.model.sample.uptime_ms} ms | {self.model.missing_reports} missing"
+            else:
+                text = f"8s history   |   {cycle_ms / 1000:.2f}s / cycle"
             painter.drawText(QRectF(200, height - 23, width - 223, 16),
                              Qt.AlignmentFlag.AlignRight, text)

@@ -143,15 +143,30 @@ class DeviceHub:
                         state = profile.decode(data)
                         old = latest.get(profile.id)
                         if old is None or profile.is_newer(state, old):
+                            if profile.diagnose_update is not None:
+                                for message in profile.diagnose_update(state, old):
+                                    self._diagnostic(device.id, "Warning", message, profile.id)
                             latest[profile.id] = state
                             self._diagnostic(device.id, "State", str(state), profile.id)
                             self.events.state(device.id, profile.id, state)
                     except Exception as exc:
-                        failures.append(f"{profile.title} state error: {exc}")
-                        stop.set()
+                        message = f"{profile.title} state error: {exc}"
+                        if profile.fatal_state_errors:
+                            failures.append(message)
+                            stop.set()
+                        else:
+                            self._diagnostic(device.id, "Error", message, profile.id)
 
-                await connection.subscribe(profile.state_channel, receive)
-                receive(await connection.read(profile.state_channel))
+                try:
+                    await connection.subscribe(profile.state_channel, receive)
+                    receive(await connection.read(profile.state_channel))
+                except Exception as exc:
+                    if profile.fatal_state_errors:
+                        raise
+                    self._diagnostic(
+                        device.id, "Error", f"{profile.title} subscription/read failed: {exc}",
+                        profile.id,
+                    )
 
             await stop.wait()
         except asyncio.CancelledError:

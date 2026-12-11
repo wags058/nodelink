@@ -161,9 +161,19 @@ running. Hiding stops repainting without stopping its clock. Stop holds capture
 time and turns indicators off; Start continues the same capture with a new local
 phase. Disconnect clears history and timing.
 
-The preview is explicitly labeled as derived timing. It does not claim alignment
-with hardware LED phase; that requires an extension to firmware timing telemetry.
-No additional BLE traffic or plotting dependency is introduced.
+The legacy preview is labeled as derived timing and uses no additional BLE
+traffic. If the optional lumaseq.timing profile matches, the renderer instead uses
+features/_lumaseq_reported_model.py. Its bounded model positions source uptime
+differences, generates no inferred edges, and marks missing intervals as unknown.
+The renderer starts a separate path after gaps and ends at the latest sample.
+
+profiles/lumaseq_timing.py is a separate read/notify profile; the existing control
+profile is unchanged. DeviceProfile.fatal_state_errors defaults to true; this
+optional stream sets it false to preserve controls after malformed data or a
+subscription failure. Its diagnose_update callback emits per-device gap warnings.
+State diagnostics include board uptime, mask, and sequence alongside host receipt
+timestamps. Unknown versions are rejected instead of interpreted as v1 layouts.
+No new plotting dependency is introduced.
 
 ## Add different firmware
 
@@ -174,7 +184,7 @@ those capabilities and tests for valid/invalid packets.
 
 Different MCU hardware can use an existing profile if it implements the same
 protocol. Breaking protocol changes need a distinct version/identifier and decoder;
-the current LumaSeq firmware does not advertise a firmware-version characteristic.
+LumaSeq timing packets carry a version byte; there is no general firmware-version characteristic.
 
 ## Add another transport later
 
