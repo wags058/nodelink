@@ -81,7 +81,7 @@ class SmpClient:
             raise ValueError("Board did not report any MCUboot images.")
         return images
 
-    async def upload(self, image, progress, cancelled):
+    async def upload(self, image, progress, cancelled, *, upgrade_only=True):
         offset, attempts = 0, 0
         digest = hashlib.sha256(image).digest()
         while offset < len(image):
@@ -89,7 +89,7 @@ class SmpClient:
                 raise asyncio.CancelledError()
             data = {"off": offset, "data": image[offset:offset + 384]}
             if offset == 0:
-                data.update({"len": len(image), "sha": digest, "image": 0, "upgrade": True})
+                data.update({"len": len(image), "sha": digest, "image": 0, "upgrade": upgrade_only})
             response = await self.request(2, 1, 1, data, timeout=45)
             next_offset = response.get("off")
             if type(next_offset) is not int or not 0 <= next_offset <= len(image):

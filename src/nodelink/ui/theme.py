@@ -89,6 +89,22 @@ STYLES = Template("""
             background: $surface; border: 1px solid $border; border-radius: 18px;
         }
         QLabel#featureTitle { font-size: 18pt; font-weight: 600; }
+        QFrame#aiMetric {
+            background: $surface; border: 1px solid $border; border-radius: 10px;
+        }
+        QLabel#aiValue { font-size: 20pt; font-weight: 600; }
+        QLabel#aiHeadline { font-size: 15pt; font-weight: 600; }
+        QTabWidget#aiSteps::pane { border: none; }
+        QTabWidget#aiSteps QTabBar::tab { padding: 9px 14px; margin-left: 0; }
+        QProgressBar#aiProgress {
+            background: $badge; border: none; border-radius: 5px;
+            min-height: 10px; max-height: 10px;
+        }
+        QProgressBar#aiProgress::chunk { background: $primary; border-radius: 5px; }
+        QListWidget#aiRecordings {
+            background: $surface; border: 1px solid $border; border-radius: 8px; padding: 5px;
+        }
+
         QLabel#compactMetric { font-size: 14pt; font-weight: 600; }
         QLabel#controlCaption { font-size: 8pt; color: $muted; }
         QFrame#sequenceControls QComboBox {

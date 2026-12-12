@@ -2,10 +2,12 @@
 
 ## OTA
 
-Connect the board and open **Firmware**. Select **Check for updates**, then
-**Update firmware** when a newer version is available. NodeLink downloads the
-signed package from GitHub and handles upload, test boot, reconnect, health
-checks, and confirmation. Cancel is shown only while it can safely stop work.
+Connect the board and open **Firmware**. Select **Check for updates**, choose a
+published version from the dropdown, then select **Update firmware** or
+**Downgrade firmware**. The newest version is selected initially. The installed
+version is shown separately, and selecting that same version disables installation.
+NodeLink downloads the selected signed package and handles upload, test boot,
+reconnect, health checks, and confirmation. Cancel appears while it can stop work.
 
 **Update log** expands the detailed log and its export button. Installed and
 available versions are shown without source paths or implementation details.
@@ -17,12 +19,14 @@ the DK's onboard debugger. It uses Nordic nrfutil through SEGGER J-Link.
 
 1. Connect the J-Link USB port and select **Find board**.
 2. Select the intended probe and **Check for updates**.
-3. Acknowledge **Erase board settings**, disconnect BLE, and select **Flash firmware**.
+3. Choose a published firmware version from the dropdown.
+4. Disconnect BLE, then select **Flash firmware**.
 
 Probe discovery is read-only and can run while BLE is connected. Programming
 requires disconnected boards and no active hardware tests or firmware updates.
 The tool verifies the chip is nRF54LM20B, writes bootloader and application,
-verifies readback, and resets the board.
+verifies readback, and resets the board. Flashing clears saved board settings
+and bonding information; no separate erase checkbox is required.
 
 **Advanced** contains tool location and local firmware selection for offline
 recovery. Local files are not part of the normal OTA flow.
@@ -30,8 +34,9 @@ recovery. Local files are not part of the normal OTA flow.
 ## GitHub source
 
 The default source is the private repository **wags058/lumaseq**. It can be
-changed under Settings > Firmware updates. The updater checks the latest stable
-GitHub Release for a compatible lumaseq-VERSION.nlfw asset. Drafts, prereleases,
+changed under Settings > Firmware updates. Both firmware pages list compatible
+lumaseq-VERSION.nlfw assets from stable GitHub Releases, newest version first.
+Older published releases remain selectable for downgrades. Drafts, prereleases,
 source ZIPs, and releases without a compatible package are not installable.
 
 NodeLink reuses GitHub CLI, Git Credential Manager, or GH_TOKEN/GITHUB_TOKEN.
@@ -74,8 +79,12 @@ is removed when following an asset redirect to another host. Verified packages
 are cached by repository and asset identity; incomplete files are never selected.
 
 NodeLink checks MCUboot image digest/signature metadata. MCUboot verifies the
-cryptographic ECDSA signature before booting. A normal update must have a newer
-version and use the signing key trusted by the installed bootloader.
+cryptographic ECDSA signature before booting. Both upgrades and downgrades must
+use the signing key trusted by the installed bootloader. An explicit OTA downgrade
+clears MCUmgr's upgrade-only upload flag; target identity, confirmed-image checks,
+test boot, application health checks, and confirmation still apply. A bootloader
+configured to prohibit downgrades can reject an older image; the current LumaSeq
+swap-with-revert build permits signed earlier versions.
 
 The encrypted SMP transport uses development Just Works pairing. MCUboot uses
 swap-with-revert and the application does not auto-confirm itself. Failed health
@@ -91,7 +100,8 @@ Retain that key for future updates. Production key/access management is separate
 
 Run uv run --extra ai pytest tests. Checks include GitHub version selection,
 missing releases/private access, size/digest/version validation, download cache
-and cleanup, credential removal on redirects, two-button routing, disconnected
+and cleanup, paginated version catalogs, dropdown routing in both directions,
+credential removal on redirects, disconnected
 board protection, sidebar-only test navigation, and collapsed advanced controls.
 
 The underlying wired install, BLE update from 1.0.0 to 1.0.1, post-boot checks,

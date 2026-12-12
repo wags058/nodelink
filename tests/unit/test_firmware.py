@@ -100,7 +100,8 @@ def test_smp_fragmentation_and_board_errors():
             await client.images()
     asyncio.run(scenario())
 
-def test_upload_honors_resume_offset_and_cancellation():
+@pytest.mark.parametrize("upgrade_only", [True, False])
+def test_upload_honors_resume_offset_and_cancellation(upgrade_only):
     async def scenario():
         total = 900
         resumed = False
@@ -112,14 +113,14 @@ def test_upload_honors_resume_offset_and_cancellation():
                 resumed = True
                 assert request["len"] == total
                 assert len(request["sha"]) == 32
-                assert request["upgrade"] is True
+                assert request["upgrade"] is upgrade_only
                 return {"off": 700}
             assert request["off"] == 700
             return {"off": total, "match": True}
         connection = FakeSmpConnection(respond)
         client = await SmpClient(connection).start()
         progress = []
-        await client.upload(bytes(total), lambda *args: progress.append(args), lambda: False)
+        await client.upload(bytes(total), lambda *args: progress.append(args), lambda: False, upgrade_only=upgrade_only)
         assert progress == [(700, 900), (900, 900)]
         with pytest.raises(asyncio.CancelledError):
             await client.upload(bytes(total), lambda *args: None, lambda: True)
@@ -133,16 +134,19 @@ def test_upload_rejects_impossible_offsets():
     asyncio.run(scenario())
 
 class UpdateClient:
-    def __init__(self, digest, *, fail_health=False):
+    def __init__(self, digest, *, fail_health=False, installed="1.0.0+0"):
+        self.installed = installed
+        self.upgrade_only = None
         self.digest = digest
         self.requests = []
         self.booted = False
         self.confirmed = False
     async def images(self):
         return [{"slot": 0, "active": True, "confirmed": self.confirmed if self.booted else True,
-                 "version": "1.0.1+0" if self.booted else "1.0.0+0",
+                 "version": "1.0.1+0" if self.booted else self.installed,
                  "hash": self.digest if self.booted else bytes(32)}]
-    async def upload(self, image, progress, cancelled):
+    async def upload(self, image, progress, cancelled, *, upgrade_only=True):
+        self.upgrade_only = upgrade_only
         progress(len(image), len(image))
         return [{"slot": 1, "hash": self.digest}]
     async def request(self, op, group, command, data=None):
@@ -154,7 +158,8 @@ class UpdateClient:
         return {}
 
 class UpdateHub:
-    def __init__(self):
+    def __init__(self, installed="1.0.0+0"):
+        self.installed = installed
         self.sessions = {"a": SimpleNamespace(status=SessionStatus.CONNECTED, services=(SMP_SERVICE,), device="device")}
         self._connections = {"a": object()}
         self._tasks = {}
@@ -170,7 +175,7 @@ class UpdateHub:
         if profile == "firmware.info":
             self.reads += 1
             return SimpleNamespace(application="lumaseq", board=TARGET,
-                                   version="1.0.0+0" if self.reads == 1 else "1.0.1+0")
+                                   version=self.installed if self.reads == 1 else "1.0.1+0")
         if self.fail_health:
             raise RuntimeError("Application health read failed")
         return object()
@@ -178,20 +183,22 @@ class UpdateHub:
         pass
 
 @pytest.mark.parametrize("fail_health", [False, True])
-def test_update_confirms_only_after_successful_application_checks(tmp_path, monkeypatch, fail_health):
+@pytest.mark.parametrize("installed", ["1.0.0+0", "1.0.2+0"])
+def test_update_confirms_only_after_successful_application_checks(tmp_path, monkeypatch, fail_health, installed):
     async def scenario():
         path = package_file(tmp_path)
         package = load_package(path)
-        hub, events = UpdateHub(), []
+        hub, events = UpdateHub(installed), []
         hub.fail_health = fail_health
         manager = FirmwareManager(hub, events.append)
-        client = UpdateClient(package.info.hash)
+        client = UpdateClient(package.info.hash, installed=installed)
         async def get_client(*args): return client
         manager.client = get_client
         async def no_delay(*args): pass
         monkeypatch.setattr("nodelink.firmware.manager.asyncio.sleep", no_delay)
         await manager.run("a", path)
         assert hub.released
+        assert client.upgrade_only is (installed == "1.0.0+0")
         assert client.confirmed is (not fail_health)
         assert events[-1]["phase"] == ("error" if fail_health else "complete")
         assert not events[-1]["active"]
@@ -216,7 +223,7 @@ def test_update_preflight_and_cancel_never_activate(tmp_path, monkeypatch, reaso
                 return [{"slot": 0, "active": True, "confirmed": True, "version": "1.0.1+0"}]
             client.images = same_images
         if reason == "cancel":
-            async def cancelled_upload(*args):
+            async def cancelled_upload(*args, **kwargs):
                 await manager.cancel("a")
                 return [{"slot": 1, "hash": package.info.hash}]
             client.upload = cancelled_upload

@@ -86,3 +86,38 @@ def test_redirect_does_not_forward_authentication_to_asset_host():
 def test_repository_settings_reject_invalid_sources(repository):
     with pytest.raises(ValueError):
         releases.validate_repository(repository)
+
+
+def test_version_catalog_paginates_filters_deduplicates_and_sorts(monkeypatch):
+    def release(version, identity, **fields):
+        value = metadata(version=version)
+        value["assets"][0]["id"] = identity
+        value.update(fields)
+        return value
+    first = [release("1.0.1+0", 1), release("1.0.10+0", 10),
+             release("1.0.2+0", 2), release("1.0.2+0", 20),
+             release("2.0.0+0", 3, draft=True), release("3.0.0+0", 4, prerelease=True)]
+    first.extend([{"assets": []}] * (100-len(first)))
+    calls = []
+    def response(url, token):
+        calls.append(url)
+        return first if url.endswith("&page=1") else [release("1.0.0+0", 5)]
+    monkeypatch.setattr(releases, "_json", response)
+    result = releases.list_releases("wags058/lumaseq", "1.0.2+0", token="")
+    assert len(calls) == 2
+    assert [item["version"] for item in result["releases"]] == [
+        "1.0.10+0", "1.0.2+0", "1.0.1+0", "1.0.0+0",
+    ]
+    assert result["releases"][1]["asset"]["id"] == 2
+    assert not result["releases"][1]["available"]
+    assert result["releases"][2]["available"]
+
+
+def test_version_catalog_handles_empty_and_private_access_errors(monkeypatch):
+    monkeypatch.setattr(releases, "_json", lambda *args: [])
+    assert releases.list_releases("wags058/lumaseq", token="")["releases"] == []
+    def denied(url, token):
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+    monkeypatch.setattr(releases, "_json", denied)
+    with pytest.raises(ValueError, match="Sign in"):
+        releases.list_releases("wags058/lumaseq", token="")

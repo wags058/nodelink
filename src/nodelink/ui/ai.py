@@ -1,6 +1,7 @@
 """GUI-owned recordings and asynchronous experiment/inference processes."""
 
 import csv
+import hashlib
 import importlib.util
 import json
 import shutil
@@ -68,7 +69,75 @@ class AiStore(QObject):
         self.live_process.errorOccurred.connect(self._live_start_error)
 
     def state(self, device_id):
-        return self.states.setdefault(device_id, ExperimentState())
+        if device_id not in self.states:
+            self.states[device_id] = ExperimentState()
+            self._restore_workspace(device_id)
+        return self.states[device_id]
+
+    def _workspace_path(self, device_id):
+        name = hashlib.sha256(device_id.encode("utf-8")).hexdigest()
+        return self.root / "workspaces" / (name + ".json")
+
+    def _restore_workspace(self, device_id):
+        path = self._workspace_path(device_id)
+        if not path.is_file():
+            return
+        state = self.states[device_id]
+        skipped = False
+        try:
+            with path.open("rb") as stream:
+                raw = stream.read(1024 * 1024 + 1)
+            if len(raw) > 1024 * 1024:
+                raise ValueError("Saved workspace is too large.")
+            saved = json.loads(raw)
+            if not isinstance(saved, dict) or saved.get("version") != 1:
+                raise ValueError("Invalid saved workspace.")
+            paths = saved.get("recordings", [])
+            if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
+                raise ValueError("Invalid saved recording selection.")
+            identities = set()
+            for filename in paths:
+                try:
+                    rows = load_recording(filename)
+                    first = rows[0]
+                    if first.device_id != device_id or first.recording_id in identities:
+                        raise ValueError("Wrong or duplicate recording.")
+                    identities.add(first.recording_id)
+                    state.recordings.append({
+                        "path": str(Path(filename).resolve()), "id": first.recording_id,
+                        "count": len(rows), "complete": sum(row.complete for row in rows),
+                        "duration_ms": rows[-1].uptime_ms - first.uptime_ms,
+                    })
+                except (OSError, ValueError):
+                    skipped = True
+            if saved.get("folder"):
+                try:
+                    report = read_experiment(saved["folder"])
+                    if report["device_id"] != device_id:
+                        raise ValueError("Wrong model device.")
+                    state.folder, state.report = Path(saved["folder"]), report
+                    state.history = report["history"]
+                except (OSError, ValueError, TypeError):
+                    skipped = True
+            state.status = ("Saved experiment restored." if state.folder else
+                            "Saved recordings restored." if state.recordings else "Ready to record normal behavior.")
+            if skipped:
+                state.status += " Some saved files were unavailable; load them again if needed."
+        except (OSError, ValueError, TypeError):
+            state.status = "Saved selection could not be restored. Load your recordings or experiment."
+
+    def _persist_workspace(self, device_id):
+        state = self.states[device_id]
+        path = self._workspace_path(device_id)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            saved = {"version": 1, "recordings": [r["path"] for r in state.recordings],
+                     "folder": str(state.folder) if state.folder else None}
+            temporary = path.with_suffix(".json.part")
+            temporary.write_text(json.dumps(saved, indent=2), encoding="utf-8")
+            temporary.replace(path)
+        except OSError:
+            state.status += " Selection could not be remembered."
 
     @staticmethod
     def dependency_problem():
@@ -118,6 +187,9 @@ class AiStore(QObject):
                 record["stream"].flush()
                 record["count"] += 1
                 record["complete"] += int(captured.complete)
+                if record.get("first_uptime_ms") is None:
+                    record["first_uptime_ms"] = captured.uptime_ms
+                record["last_uptime_ms"] = captured.uptime_ms
             except OSError as exc:
                 state.recording = None
                 try:
@@ -147,7 +219,7 @@ class AiStore(QObject):
         writer = csv.writer(stream)
         writer.writerow(COLUMNS)
         state.recording = {"id": identity, "path": path, "stream": stream, "writer": writer,
-                           "count": 0, "complete": 0}
+                           "count": 0, "complete": 0, "first_uptime_ms": None, "last_uptime_ms": None}
         state.status = "Recording normal behavior. Stop recording before training."
         self.changed.emit(device_id)
 
@@ -167,11 +239,13 @@ class AiStore(QObject):
         if record["count"]:
             partial.replace(record["path"])
             state.recordings.append({"path": str(record["path"]), "id": record["id"],
-                                     "count": record["count"], "complete": record["complete"]})
+                                     "count": record["count"], "complete": record["complete"],
+                                     "duration_ms": record["last_uptime_ms"] - record["first_uptime_ms"]})
             state.status = f"Saved {record['count']} samples ({record['complete']} complete)."
         else:
             partial.unlink(missing_ok=True)
             state.status = "Recording stopped without receiving any samples."
+        self._persist_workspace(device_id)
         self.changed.emit(device_id)
 
     def import_recordings(self, device_id, paths):
@@ -185,9 +259,11 @@ class AiStore(QObject):
                 raise ValueError("That recording is already selected.")
             identities.add(rows[0].recording_id)
             pending.append({"path": str(Path(path).resolve()), "id": rows[0].recording_id,
-                            "count": len(rows), "complete": sum(row.complete for row in rows)})
+                            "count": len(rows), "complete": sum(row.complete for row in rows),
+                            "duration_ms": rows[-1].uptime_ms - rows[0].uptime_ms})
         state.recordings.extend(pending)
         state.status = f"Loaded {len(pending)} normal recording(s)."
+        self._persist_workspace(device_id)
         self.changed.emit(device_id)
 
     def clear_recordings(self, device_id):
@@ -196,6 +272,7 @@ class AiStore(QObject):
             raise ValueError("Stop recording/training before clearing the selection.")
         state.recordings.clear()
         state.status = "Recording selection cleared. Saved files are retained."
+        self._persist_workspace(device_id)
         self.changed.emit(device_id)
 
     def start_training(self, device_id, *, epochs=50, batch_size=32):
@@ -242,6 +319,7 @@ class AiStore(QObject):
         state.folder, state.report = Path(folder), report
         state.history = report["history"]
         state.status = "Experiment loaded. Start live analysis when connected."
+        self._persist_workspace(device_id)
         self.changed.emit(device_id)
 
     def export_experiment(self, device_id, parent_folder):
@@ -365,6 +443,7 @@ class AiStore(QObject):
             state.folder = Path(self._train_result["folder"])
             state.report = self._train_result["report"]
             state.status = "Training and held-out evaluation completed."
+            self._persist_workspace(device_id)
         elif "failed" not in state.status.lower() and "cancel" not in state.status.lower():
             state.status = f"Training process exited with code {code}. See model output."
         self.changed.emit(device_id)

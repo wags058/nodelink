@@ -50,7 +50,7 @@ def test_two_button_update_flow_has_no_file_picker(qapp, monkeypatch):
         assert calls[-1] == ("update", device.id, "verified-package.nlfw")
         controller.state_changed.emit(device.id, "firmware.info", FirmwareInfo("lumaseq", TARGET, "1.0.1+0"))
         assert not panel.update.isEnabled()
-        assert panel.status.text() == "You're up to date."
+        assert panel.status.text() == "Selected version is already installed."
     finally:
         window.close()
         qapp.processEvents()

@@ -74,8 +74,8 @@ class FirmwareManager:
             package = load_package(package_path)
             if identity.application != package.manifest["application"] or identity.board != package.manifest["board"]:
                 raise ValueError("Package is for a different application or board.")
-            if version_tuple(package.info.version) <= version_tuple(active["version"]):
-                raise ValueError("Choose a newer firmware version. Use wired recovery for downgrades.")
+            if version_tuple(package.info.version) == version_tuple(active["version"]):
+                raise ValueError("This firmware version is already installed.")
             if not active.get("confirmed"):
                 raise ValueError("The running firmware is not confirmed. Finish or recover its previous update first.")
             last_percent = -1
@@ -85,7 +85,10 @@ class FirmwareManager:
                 if percent != last_percent:
                     last_percent = percent
                     emit("upload", f"Uploading signed firmware: {percent}%", progress=percent)
-            images = await client.upload(package.image, progress, lambda: run["cancelled"])
+            images = await client.upload(
+                package.image, progress, lambda: run["cancelled"],
+                upgrade_only=version_tuple(package.info.version) > version_tuple(active["version"]),
+            )
             if run["cancelled"]:
                 raise asyncio.CancelledError()
             uploaded = next((i for i in images if i.get("slot") == 1 and i.get("hash") == package.info.hash), None)

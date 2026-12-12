@@ -228,10 +228,11 @@ adapter and operating system; more than one physical board has not yet been test
 ## Firmware updates
 
 The **J-Link Firmware** sidebar tool programs the nRF54LM20B DK through
-its debugger USB port. The board-specific **Firmware** tab installs newer signed
-images over encrypted Bluetooth, reconnects, checks application health, and
+its debugger USB port. The board-specific **Firmware** tab installs selected signed
+versions over encrypted Bluetooth, reconnects, checks application health, and
 confirms the test image. See [firmware setup and updates](docs/firmware.md).
 
-Firmware updates now use **Check for updates** and **Update firmware**, with signed
-GitHub Release downloads from wags058/lumaseq. Logs and advanced J-Link options
+Both pages have a version dropdown populated by **Check for updates**, with signed
+GitHub Release downloads from wags058/lumaseq. Select an earlier version for a
+downgrade; the OTA action changes to **Downgrade firmware**. Logs and advanced J-Link options
 are collapsed. Automated tests are available only from the sidebar.

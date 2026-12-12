@@ -21,28 +21,41 @@ inference run in separate CPU processes so Qt and the BLE worker stay responsive
 
 Connect a board with the board.monitor profile and open AI Lab.
 
-1. Data: select Record normal behavior. Include normal warm-up and radio
-   variation. Stop recording after a few minutes. At least 150 complete samples
-   are required, but five minutes or more is a better initial experiment.
-2. Model: inspect the Sequential architecture, compile settings, and model.summary()
-   output. A saved experiment can also be loaded here.
-3. Train: choose epochs and batch size and select Train and evaluate. The default
-   is 50 epochs, batch size 32, Adam at 0.001, and seed 42. Cancel stops the
-   isolated training process.
-4. Evaluate: inspect reconstruction MSE/MAE, normal test-window flag rate,
-   a simple standardized-value baseline, threshold, training time, and parameter
-   count. Short validation/test partitions are marked preliminary.
-5. Live: start analysis. After the model is loaded and 30 consecutive complete
-   measurements are available, inspect the score, fixed validation threshold,
-   channel contributions, and actual/reconstructed signals.
+1. Data: select **Record data**. Include normal warm-up and radio variation.
+   Watch complete samples, recorded time, completeness, and the incoming signal.
+   Stop after a few minutes. At least 150 complete samples are required; five
+   minutes or more is a useful starting point. **Manage recordings** contains
+   CSV import, export, and selection controls.
+2. Model: view the autoencoder diagram and parameter/window counts. Expand
+   **View Keras model and preprocessing** for the course-style model summary.
+   A saved experiment can also be loaded here.
+3. Train: choose epochs and batch size, then **Train model**. The default is
+   50 epochs, batch size 32, Adam at 0.001, and seed 42. The progress bar and
+   training/validation curves update during fitting. Cancel stops the isolated
+   training process.
+4. Evaluate: see the held-out normal flag rate, test-window count, test MSE,
+   and error histogram. The dashed line marks the validation-derived threshold.
+   Expand **Full evaluation details** for MAE, the standardized-value baseline,
+   training time, and parameter count. Short partitions are marked preliminary.
+5. Live: select **Start analysis**. Once 30 consecutive complete measurements
+   are available, the dial displays score / threshold and a familiar/unusual
+   pattern status. Compare measured and reconstructed signals, inspect recent
+   scores against the threshold, and choose temperature, voltage, or RSSI.
+   Chart tooltips show individual values. A reconstruction shown before live
+   inference starts is explicitly labeled **Saved test example**.
 
 Recordings and experiments are saved in NodeLink's per-user application data
-directory. Load CSV opens the recordings directory. Export recordings copies
-the selected CSV files; Clear selection removes only the selection. Disconnect
-automatically finalizes an active recording. Models/results and selected
-recordings remain available after workspace recreation and offline. To restore
-an experiment after restarting the application, select Load saved experiment.
-Export experiment makes a separate copy.
+directory. Selected recording paths and the last loaded/trained experiment
+are remembered separately for each board and restored automatically when the
+application reopens, including offline. Live analysis always requires an
+explicit start. Missing or incompatible saved files are skipped with a status
+message; they do not prevent the page opening.
+
+Load CSV opens the recordings directory. Export recordings copies the selected
+CSV files; **Clear selection** remembers the cleared selection and keeps the
+files themselves. Disconnect automatically finalizes an active recording.
+**Export experiment** makes a separate copy. Missing or stale telemetry pauses
+live scoring, clears the current-score dial, and displays the waiting state.
 
 ## Data preparation
 
@@ -100,6 +113,7 @@ Software checks cover CSV validation, missing/zero readings, split-before-window
 preparation, training-only scaling, boundary/gap handling, recording ownership,
 disconnect finalization, offline access, both themes, real Keras training and
 saving, model reload, subprocess inference, missing-data pauses, cancellation,
+saved selection/model restoration, cross-device isolation, stale-score handling,
 and retained earlier experiment results. Run all checks with:
 
     uv run --extra ai pytest tests

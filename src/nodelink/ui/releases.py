@@ -15,6 +15,7 @@ class ReleaseState:
     action: str = ""
     message: str = "Check GitHub for firmware."
     release: dict | None = None
+    releases: list = field(default_factory=list)
     path: str = ""
     progress: int = 0
     log: list = field(default_factory=list)
@@ -38,7 +39,7 @@ class ReleaseDownloads(QObject):
             raise ValueError("Wait for firmware downloads to finish.")
         self.settings.setValue("firmware/repository", repository)
         for key, state in self.states.items():
-            state.release, state.path = None, ""
+            state.release, state.releases, state.path = None, [], ""
             state.message = "Check GitHub for firmware."
             self.changed.emit(key)
     def state(self, key):
@@ -47,9 +48,22 @@ class ReleaseDownloads(QObject):
         state = self.state(key)
         if state.active or self._closing:
             return False
-        state.release, state.path = None, ""
+        state.release, state.releases, state.path = None, [], ""
         self._start(key, "check", {"repository": self.repository, "installed": installed})
         return True
+    def select_version(self, key, version):
+        state = self.state(key)
+        if state.active or self._closing:
+            return False
+        selected = next((item for item in state.releases if item["version"] == version), None)
+        if selected is None:
+            raise ValueError("Select a published firmware version.")
+        state.release, state.path = selected, ""
+        state.updated_at = time.monotonic()
+        state.message = selected.get("message", "Firmware selected.")
+        self.changed.emit(key)
+        return True
+
     def download(self, key):
         state = self.state(key)
         if state.active or self._closing:
@@ -111,7 +125,9 @@ class ReleaseDownloads(QObject):
         if code != 0 or job["error"]:
             state.message = job["error"] or "Couldn't complete the firmware request."
         elif job["result"] is not None:
-            state.release = job["result"]
+            result = job["result"]
+            state.releases = result.get("releases", [])
+            state.release = {name: value for name, value in result.items() if name != "releases"}
             state.message = state.release["message"]
         elif job["path"]:
             state.path = job["path"]

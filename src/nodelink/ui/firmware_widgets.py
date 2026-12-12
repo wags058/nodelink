@@ -1,7 +1,8 @@
 """Shared card layout and collapsed logs for both firmware screens."""
 from pathlib import Path
+from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import (
-    QFileDialog, QFrame, QHBoxLayout, QPlainTextEdit, QPushButton,
+    QComboBox, QFileDialog, QFrame, QHBoxLayout, QPlainTextEdit, QPushButton,
     QScrollArea, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -73,3 +74,31 @@ class FirmwareDetails(QWidget):
 
 def display_version(version):
     return version.removesuffix("+0") if version else "--"
+
+
+class FirmwareVersionPicker(QComboBox):
+    """Version selection shared by wired and OTA firmware pages."""
+
+    def __init__(self, downloads, key, parent=None):
+        super().__init__(parent)
+        self.downloads, self.key = downloads, key
+        self.setAccessibleName("Firmware version")
+        self.setPlaceholderText("Check for available versions")
+        self.currentIndexChanged.connect(self._selected)
+
+    def refresh(self, *, enabled=True):
+        state = self.downloads.state(self.key)
+        choices = state.releases or ([state.release] if state.release and state.release.get("asset") else [])
+        versions = [item["version"] for item in choices]
+        selected = (state.release or {}).get("version")
+        with QSignalBlocker(self):
+            if [self.itemData(i) for i in range(self.count())] != versions:
+                self.clear()
+                for version in versions:
+                    self.addItem(display_version(version), version)
+            self.setCurrentIndex(self.findData(selected))
+        self.setEnabled(enabled and not state.active)
+
+    def _selected(self, index):
+        if self.isEnabled() and index >= 0:
+            self.downloads.select_version(self.key, self.itemData(index))

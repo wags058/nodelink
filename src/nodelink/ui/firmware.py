@@ -108,9 +108,7 @@ class WiredFlasher(QObject):
         self.changed.emit()
     def scan(self):
         self._start("list", [])
-    def flash(self, serial, *, acknowledged=False):
-        if not acknowledged:
-            raise ValueError("Acknowledge replacement of firmware and stored settings before initial flashing.")
+    def flash(self, serial):
         if not serial or serial not in {p["serial"] for p in self.probes}:
             raise ValueError("Scan and select a connected debug probe.")
         load_package(self.package)

@@ -97,6 +97,30 @@ def api_error(error):
             return ReleaseError("GitHub denied this request or reached its rate limit. Try again later.")
     return ReleaseError("Couldn't reach GitHub. Check your connection and try again.")
 
+def _release_packages(repository, release):
+    if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
+        return []
+    packages = []
+    for asset in release.get("assets", []):
+        if not isinstance(asset, dict):
+            continue
+        match = ASSET_NAME.fullmatch(str(asset.get("name", "")))
+        if not match or asset.get("state") != "uploaded":
+            continue
+        version = match.group(1)
+        version_tuple(version)
+        if type(asset.get("id")) is not int or asset["id"] <= 0:
+            continue
+        if type(asset.get("size")) is not int or not 0 < asset["size"] <= MAX_SIZE:
+            continue
+        packages.append({
+            "repository": repository, "version": version,
+            "asset": {key: asset.get(key) for key in ("id", "name", "size", "digest")},
+            "tag": str(release.get("tag_name", "")),
+        })
+    return packages
+
+
 def check_release(repository, installed=None, *, token=None):
     repository = validate_repository(repository)
     token = github_token() if token is None else token
@@ -107,7 +131,6 @@ def check_release(repository, installed=None, *, token=None):
         except urllib.error.HTTPError as exc:
             if exc.code != 404:
                 raise
-            # Private repositories and repositories with no releases both return 404.
             _json(base, token)
             return {"repository": repository, "available": False, "version": "",
                     "message": "No firmware releases published yet."}
@@ -115,29 +138,46 @@ def check_release(repository, installed=None, *, token=None):
         raise api_error(exc) from None
     if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
         raise ReleaseError("No stable firmware release is available.")
-    candidates = []
-    for asset in release.get("assets", []):
-        if not isinstance(asset, dict):
-            continue
-        match = ASSET_NAME.fullmatch(str(asset.get("name", "")))
-        if match and asset.get("state") == "uploaded":
-            version = match.group(1)
-            version_tuple(version)
-            if type(asset.get("id")) is not int or asset["id"] <= 0:
-                continue
-            if type(asset.get("size")) is not int or not 0 < asset["size"] <= MAX_SIZE:
-                continue
-            candidates.append((version_tuple(version), version, asset))
-    if not candidates:
+    packages = _release_packages(repository, release)
+    if not packages:
         return {"repository": repository, "available": False, "version": "",
                 "message": "No compatible firmware package is published in the latest release."}
-    _, version, asset = max(candidates, key=lambda item: item[0])
-    newer = installed is None or version_tuple(version) > version_tuple(installed)
-    return {"repository": repository, "version": version, "available": newer,
-            "message": "Update available." if newer else "You're up to date.",
-            "asset": {"id": asset["id"], "name": asset["name"], "size": asset["size"],
-                      "digest": asset.get("digest")},
-            "tag": str(release.get("tag_name", ""))}
+    selected = max(packages, key=lambda item: version_tuple(item["version"]))
+    newer = installed is None or version_tuple(selected["version"]) > version_tuple(installed)
+    return {**selected, "available": newer,
+            "message": "Update available." if newer else "You're up to date."}
+
+
+def list_releases(repository, installed=None, *, token=None):
+    """List compatible published versions, newest first, across GitHub pages."""
+    repository = validate_repository(repository)
+    token = github_token() if token is None else token
+    versions = {}
+    try:
+        # Bound the catalog while allowing older releases beyond the first page.
+        for page in range(1, 11):
+            releases = _json(API + f"/repos/{repository}/releases?per_page=100&page={page}", token)
+            if not isinstance(releases, list):
+                raise ReleaseError("GitHub returned an invalid release list.")
+            for release in releases:
+                for package in _release_packages(repository, release):
+                    versions.setdefault(package["version"], package)
+            if len(releases) < 100:
+                break
+    except (urllib.error.URLError, OSError, subprocess.SubprocessError) as exc:
+        raise api_error(exc) from None
+    catalog = sorted(versions.values(), key=lambda item: version_tuple(item["version"]), reverse=True)
+    for package in catalog:
+        comparison = 1 if installed is None else (
+            (version_tuple(package["version"]) > version_tuple(installed)) -
+            (version_tuple(package["version"]) < version_tuple(installed)))
+        package["available"] = comparison != 0
+        package["message"] = ("Update available." if comparison > 0 else
+                              "Earlier firmware selected." if comparison < 0 else "You're up to date.")
+    if not catalog:
+        return {"repository": repository, "available": False, "version": "", "releases": [],
+                "message": "No compatible firmware releases published yet."}
+    return {**catalog[0], "releases": catalog}
 
 def download_release(release, directory, *, token=None, progress=lambda percent: None):
     repository = validate_repository(release["repository"])
@@ -198,7 +238,7 @@ def main():
         print(json.dumps(event), flush=True)
     try:
         if action == "check":
-            emit(result=check_release(spec["repository"], spec.get("installed")))
+            emit(result=list_releases(spec["repository"], spec.get("installed")))
         elif action == "download":
             emit(path=download_release(spec["release"], spec["directory"],
                                        progress=lambda value: emit(progress=value)))

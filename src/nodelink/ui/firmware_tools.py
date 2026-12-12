@@ -1,11 +1,11 @@
 """Simple J-Link provisioning with advanced tools kept out of the main flow."""
 from PySide6.QtCore import Slot
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel,
+    QComboBox, QFileDialog, QHBoxLayout, QLabel,
     QLineEdit, QPushButton, QToolButton, QVBoxLayout, QWidget,
 )
 from nodelink.firmware.package import load_package
-from nodelink.ui.firmware_widgets import FirmwareDetails, display_version, firmware_card
+from nodelink.ui.firmware_widgets import FirmwareDetails, FirmwareVersionPicker, display_version, firmware_card
 from nodelink.ui.widgets import wrapped_label
 
 class FirmwareToolsPage(QWidget):
@@ -14,6 +14,7 @@ class FirmwareToolsPage(QWidget):
         super().__init__(parent)
         self.runner, self.releases = runner, releases
         self.pending_serial = None
+        self.pending_version = None
         self.local_version = ""
         card, content = firmware_card(self, spacing=16)
         intro = wrapped_label("Connect your board's J-Link USB port.", card)
@@ -24,12 +25,11 @@ class FirmwareToolsPage(QWidget):
         probe_row = QHBoxLayout()
         probe_row.addWidget(self.probes, 1)
         probe_row.addWidget(self.scan)
-        self.package = QLabel("Firmware  --", card)
+        self.package = QLabel("Firmware version", card)
+        self.versions = FirmwareVersionPicker(releases, self.KEY, card)
         self.check = QPushButton("Check for updates", card)
         self.check.clicked.connect(self._check)
-        self.ack = QCheckBox("Erase board settings", card)
-        self.ack.setToolTip("J-Link flashing replaces firmware and clears stored board settings.")
-        self.ack.toggled.connect(self.refresh)
+        reset_note = wrapped_label("Flashing resets saved board settings.", card, role="muted")
         self.program = QPushButton("Flash firmware", card)
         self.program.setObjectName("primaryButton")
         self.program.clicked.connect(self._flash)
@@ -61,8 +61,9 @@ class FirmwareToolsPage(QWidget):
         content.addWidget(intro)
         content.addLayout(probe_row)
         content.addWidget(self.package)
+        content.addWidget(self.versions)
         content.addLayout(actions)
-        for item in (self.ack, self.status, self.advanced_toggle, self.advanced, self.details):
+        for item in (reset_note, self.status, self.advanced_toggle, self.advanced, self.details):
             content.addWidget(item)
         runner.changed.connect(self.refresh)
         releases.changed.connect(self._release_changed)
@@ -92,17 +93,20 @@ class FirmwareToolsPage(QWidget):
         busy = runner.active or remote.active
         release = remote.release or {}
         ready = bool((runner.package and self.local_version) or release.get("asset"))
-        self.program.setEnabled(not busy and ready and bool(self.probes.currentData()) and self.ack.isChecked())
-        for item in (self.scan, self.check, self.choose, self.browse, self.ack, self.probes):
+        problem = runner.guard()
+        self.program.setEnabled(not busy and ready and bool(self.probes.currentData()) and not problem)
+        self.program.setToolTip(problem)
+        for item in (self.scan, self.check, self.choose, self.browse, self.probes):
             item.setEnabled(not busy)
+        self.versions.refresh(enabled=not busy and not bool(self.local_version))
+        self.versions.setVisible(not bool(self.local_version))
         self.tool.setText(runner.executable)
         if self.local_version and runner.package:
             self.package.setText("Local firmware  " + display_version(self.local_version))
-        elif release.get("version"):
-            self.package.setText("Firmware  " + display_version(release["version"]))
         else:
-            self.package.setText("Firmware  --")
-        self.status.setText(runner.message if runner.active or runner.updated_at > remote.updated_at else remote.message)
+            self.package.setText("Firmware version")
+        message = runner.message if runner.active or runner.updated_at > remote.updated_at else remote.message
+        self.status.setText(problem if problem and ready and not busy else message)
         self.details.set_lines(remote.log + runner.log)
 
     def _act(self, callback):
@@ -120,9 +124,10 @@ class FirmwareToolsPage(QWidget):
 
     def _flash(self):
         if self.runner.package and self.local_version:
-            self._act(lambda: self.runner.flash(self.probes.currentData(), acknowledged=self.ack.isChecked()))
+            self._act(lambda: self.runner.flash(self.probes.currentData()))
         else:
             self.pending_serial = self.probes.currentData()
+            self.pending_version = (self.releases.state(self.KEY).release or {}).get("version")
             self._act(lambda: self.releases.download(self.KEY))
 
     @Slot(str, str)
@@ -130,11 +135,12 @@ class FirmwareToolsPage(QWidget):
         if key != self.KEY or self.pending_serial is None:
             return
         serial, self.pending_serial = self.pending_serial, None
-        if self.probes.currentData() != serial or not self.ack.isChecked():
-            self.status.setText("Board selection changed. Select Flash firmware again.")
+        release = self.releases.state(self.KEY).release or {}
+        if self.probes.currentData() != serial or release.get("version") != self.pending_version:
+            self.status.setText("Board or firmware selection changed. Select Flash firmware again.")
             return
         self.runner.package = path
-        self._act(lambda: self.runner.flash(serial, acknowledged=True))
+        self._act(lambda: self.runner.flash(serial))
 
     def _tool(self):
         path, _ = QFileDialog.getOpenFileName(self, "Locate Nordic nrfutil", "", "Executable (*.exe);;All files (*)")

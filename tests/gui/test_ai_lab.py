@@ -138,6 +138,16 @@ def test_real_keras_training_save_reload_inference_and_missing_data(qapp, tmp_pa
         assert (state.folder / "training-loss.png").exists()
         exported = store.export_experiment(device.id, tmp_path / "export")
         store.load_experiment(device.id, exported)
+        restored = AiStore(root=store.root)
+        try:
+            recovered = restored.state(device.id)
+            assert recovered.folder == exported
+            assert recovered.report["threshold"] == state.report["threshold"]
+            assert len(recovered.recordings) == 1
+            assert recovered.recordings[0]["duration_ms"] == 179000
+            assert not recovered.connected and restored.live_device is None
+        finally:
+            restored.shutdown()
         store.on_session(SessionInfo(device, SessionStatus.CONNECTED))
         for i in range(30):
             store.on_state(device.id, "board.monitor", BoardSample(25, 3, -65, i, i * 1000))
@@ -160,4 +170,80 @@ def test_real_keras_training_save_reload_inference_and_missing_data(qapp, tmp_pa
         assert state.folder == exported
     finally:
         store.shutdown()
+        qapp.processEvents()
+
+
+def test_saved_recording_selection_restores_and_clear_stays_cleared(qapp, tmp_path):
+    root = tmp_path / "ai"
+    path = recording(tmp_path / "normal.csv", "a")
+    store = AiStore(root=root)
+    store.import_recordings("a", [path])
+    restored = AiStore(root=root)
+    assert len(restored.state("a").recordings) == 1
+    assert restored.state("a").recordings[0]["complete"] == 180
+    assert restored.state("a").recordings[0]["duration_ms"] == 179000
+    restored.clear_recordings("a")
+    assert path.exists()
+    assert AiStore(root=root).state("a").recordings == []
+
+
+def test_workspace_restore_skips_missing_or_cross_device_files(qapp, tmp_path):
+    import json
+    root = tmp_path / "ai"
+    path = recording(tmp_path / "normal.csv", "a")
+    store = AiStore(root=root)
+    store.import_recordings("a", [path])
+    foreign = store._workspace_path("b")
+    foreign.write_text(json.dumps({"version": 1, "recordings": [str(path)], "folder": None}), encoding="utf-8")
+    assert AiStore(root=root).state("b").recordings == []
+    path.unlink()
+    recovered = AiStore(root=root).state("a")
+    assert recovered.recordings == []
+    assert "unavailable" in recovered.status
+    store._workspace_path("a").write_text("{bad json", encoding="utf-8")
+    assert "could not be restored" in AiStore(root=root).state("a").status
+
+
+def test_live_dashboard_never_reports_stale_predictions_as_current(qapp, tmp_path):
+    controller = FakeController()
+    window = MainWindow(controller, load_extensions()[2])
+    window.ai.root = tmp_path / "ai"
+    device = FakeTransport().devices[0]
+    try:
+        panel = connect(window, controller, device)
+        window.show()
+        open_ai(window, device)
+        state = window.ai.state(device.id)
+        example = [[25., 3., -65.]] * 30
+        state.folder = tmp_path
+        state.report = {
+            "threshold": 1., "window_counts": [60, 30, 30], "parameters": 6434,
+            "test_mse": .2, "test_mae": .1, "test_flagged_fraction": 0.,
+            "baseline_flagged_fraction": .05, "training_seconds": 1.,
+            "preliminary": False, "test_errors": [.1, .2, .3],
+            "example_actual": example, "example_reconstructed": example,
+        }
+        panel.refresh()
+        assert "Saved test example" in panel.prediction_chart.caption
+        assert len(panel.prediction_chart.series) == 2
+        for i in range(30):
+            controller.state_changed.emit(device.id, "board.monitor", BoardSample(25, 3, -65, i, i*1000))
+        window.ai.live_device = device.id
+        state.prediction = {"score": .4, "channel_errors": [.1, .2, .3],
+                            "actual": example, "reconstructed": example}
+        panel.refresh()
+        assert "Last scored window" in panel.prediction_chart.caption
+        assert panel.live_label.text() == "Familiar pattern"
+        assert panel.score_dial.ratio == pytest.approx(.4)
+        assert panel.flag_rate.value.text() == "0.0%"
+        assert panel.results.rowCount() == 8
+        state.last_received -= 10
+        panel.refresh()
+        assert panel.score_dial.ratio is None
+        assert panel.live_label.text() == "Waiting for fresh telemetry"
+        controller.session_changed.emit(SessionInfo(device, SessionStatus.DISCONNECTED))
+        assert panel.score_dial.ratio is None
+        assert panel.live_label.text() == "Board offline"
+    finally:
+        window.close()
         qapp.processEvents()
