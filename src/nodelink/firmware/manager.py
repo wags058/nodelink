@@ -59,7 +59,7 @@ class FirmwareManager:
             connection = await self.hub.claim_commands(device_id, owner)
             session = self.hub.sessions[device_id]
             if SMP_SERVICE not in session.services:
-                raise ValueError("This firmware has no Bluetooth update service. Use Initial flash / recovery first.")
+                raise ValueError("This firmware has no Bluetooth update service. Use J-Link Firmware first.")
             identity = await self.hub.read_profile(device_id, "firmware.info", connection)
             client = await self.client(device_id, connection)
             images = await client.images()

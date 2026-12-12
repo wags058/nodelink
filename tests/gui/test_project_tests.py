@@ -191,3 +191,27 @@ def test_window_close_cancels_child_process_before_finishing(qapp, project):
     qt_wait(lambda: not window.project_tests.active and not window.isVisible(), timeout=10)
     assert controller.is_stopped
     assert window.project_tests.cancelled
+
+
+def test_worker_preserves_utf8_output_split_across_reads_and_reruns(qapp, project):
+    source = project / "tests/unit/test_sample.py"
+    source.write_text(
+        "import os, time\n"
+        "def test_unicode_output():\n"
+        "    for value in 'caf\\u00e9 \\u2713'.encode('utf-8'):\n"
+        "        os.write(1, bytes([value]))\n"
+        "        time.sleep(.08)\n"
+        "    os.write(1, b'\\n')\n",
+        encoding="utf-8",
+    )
+    runner = ProjectTestRunner(root=project)
+    try:
+        for _ in range(2):
+            assert runner.start("unit")
+            qt_wait(lambda: not runner.active, timeout=20)
+            assert runner.exit_code == 0
+            assert "café ✓" in runner.output
+            assert "\ufffd" not in runner.output
+    finally:
+        runner.cancel()
+        qt_wait(lambda: not runner.active, timeout=10)

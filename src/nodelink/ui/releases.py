@@ -1,12 +1,12 @@
 """Asynchronous GitHub checks and downloads shared by both firmware pages."""
 import json
 import time
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import uuid4
 from PySide6.QtCore import QObject, QProcess, QSettings, QStandardPaths, Signal
 from nodelink.firmware.releases import DEFAULT_REPOSITORY, validate_repository
+from nodelink.ui.processes import JsonLineReader, configure_python_process
 
 @dataclass
 class ReleaseState:
@@ -69,12 +69,9 @@ class ReleaseDownloads(QObject):
         state.message = "Checking for updates..." if action == "check" else "Downloading firmware..."
         state.log.append(state.message)
         process = QProcess(self)
-        python = Path(sys.executable)
-        if python.name.lower() == "pythonw.exe":
-            python = python.with_name("python.exe")
-        process.setProgram(str(python))
+        configure_python_process(process)
         process.setArguments(["-m", "nodelink.firmware.releases", action, str(manifest)])
-        job = {"process": process, "manifest": manifest, "buffer": "", "result": None, "path": "", "error": ""}
+        job = {"process": process, "manifest": manifest, "events": JsonLineReader(), "result": None, "path": "", "error": ""}
         self.jobs[key] = job
         process.readyReadStandardOutput.connect(lambda: self._read(key))
         process.readyReadStandardError.connect(lambda: process.readAllStandardError())
@@ -87,14 +84,7 @@ class ReleaseDownloads(QObject):
         if not job:
             return
         state = self.state(key)
-        job["buffer"] += bytes(job["process"].readAllStandardOutput()).decode("utf-8", "replace")
-        lines = job["buffer"].split("\n")
-        job["buffer"] = lines.pop()
-        for line in lines:
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
+        for event in job["events"].feed(bytes(job["process"].readAllStandardOutput())):
             if "progress" in event:
                 state.progress = event["progress"]
             for field in ("result", "path", "error"):
@@ -131,7 +121,7 @@ class ReleaseDownloads(QObject):
         state.log.append(state.message)
         state.log[:] = state.log[-100:]
         self.changed.emit(key)
-        if code == 0 and job["path"]:
+        if code == 0 and not job["error"] and job["path"]:
             self.downloaded.emit(key, job["path"])
     def cancel(self, key):
         job = self.jobs.get(key)

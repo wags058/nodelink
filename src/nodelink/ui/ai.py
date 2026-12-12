@@ -4,7 +4,6 @@ import csv
 import importlib.util
 import json
 import shutil
-import sys
 import tempfile
 import time
 from collections import deque
@@ -13,12 +12,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QStandardPaths, Signal, Slot
+from PySide6.QtCore import QObject, QProcess, QStandardPaths, Signal, Slot
 
-from nodelink.ai.data import COLUMNS, WINDOW_SIZE, contiguous, load_recording, sample_row, write_row
+from nodelink.ai.data import (
+    COLUMNS, MIN_COMPLETE_SAMPLES, WINDOW_SIZE, contiguous, load_recording, sample_row, write_row,
+)
 from nodelink.ai.model import read_experiment
 from nodelink.core.contracts import SessionStatus
-from nodelink.protocols.board_monitor import BoardSample
+from nodelink.protocols.board_monitor import BoardSample, TELEMETRY_STALE_SECONDS
+from nodelink.ui.processes import JsonLineReader, configure_python_process
 
 
 @dataclass
@@ -50,7 +52,8 @@ class AiStore(QObject):
         self.live_device = None
         self.live_ready = False
         self.inflight = None
-        self._train_buffer = self._live_buffer = ""
+        self._train_events = JsonLineReader()
+        self._live_events = JsonLineReader()
         self._train_result = None
         self._closing = False
         self.train_process = self._process()
@@ -75,16 +78,9 @@ class AiStore(QObject):
 
     def _process(self):
         process = QProcess(self)
-        env = QProcessEnvironment.systemEnvironment()
-        env.insert("TF_CPP_MIN_LOG_LEVEL", "2")
-        env.insert("PYTHONUNBUFFERED", "1")
-        env.insert("PYTHONIOENCODING", "utf-8")
-        env.insert("CUDA_VISIBLE_DEVICES", "-1")
-        process.setProcessEnvironment(env)
-        executable = Path(sys.executable)
-        if executable.name.lower() == "pythonw.exe":
-            executable = executable.with_name("python.exe")
-        process.setProgram(str(executable))
+        configure_python_process(process, environment={
+            "TF_CPP_MIN_LOG_LEVEL": "2", "CUDA_VISIBLE_DEVICES": "-1",
+        })
         return process
 
     @Slot(object)
@@ -210,8 +206,8 @@ class AiStore(QObject):
             raise ValueError(self.dependency_problem())
         if state.recording is not None:
             raise ValueError("Stop recording before training.")
-        if sum(r["complete"] for r in state.recordings) < 150:
-            raise ValueError("Record or load at least 150 complete normal samples.")
+        if sum(r["complete"] for r in state.recordings) < MIN_COMPLETE_SAMPLES:
+            raise ValueError(f"Record or load at least {MIN_COMPLETE_SAMPLES} complete normal samples.")
         if not 1 <= epochs <= 500 or not 1 <= batch_size <= 256:
             raise ValueError("Training settings are out of range.")
         self.stop_live()
@@ -227,7 +223,7 @@ class AiStore(QObject):
         state.status = "Preparing data and loading Keras..."
         self.training_device = device_id
         self._train_result = None
-        self._train_buffer = ""
+        self._train_events.reset()
         self.train_process.setArguments(["-m", "nodelink.ai.worker", "train", str(manifest)])
         self.train_process.start()
         self.changed.emit(device_id)
@@ -271,7 +267,7 @@ class AiStore(QObject):
         state.prediction = None
         state.scores.clear()
         state.status = "Loading the trained model..."
-        self._live_buffer = ""
+        self._live_events.reset()
         self.live_process.setArguments(["-m", "nodelink.ai.worker", "serve", str(state.folder)])
         self.live_process.start()
         self.changed.emit(device_id)
@@ -294,28 +290,16 @@ class AiStore(QObject):
         state = self.state(self.live_device)
         if not state.connected or len(state.rows) != WINDOW_SIZE:
             return
-        if state.last_received is None or time.monotonic() - state.last_received > 3.5:
+        if state.last_received is None or time.monotonic() - state.last_received > TELEMETRY_STALE_SECONDS:
             return
         sequence = state.rows[-1].sequence
         request = {"sequence": sequence, "values": [row.values for row in state.rows]}
         self.inflight = sequence
         self.live_process.write((json.dumps(request) + "\n").encode())
 
-    def _events(self, process, buffer_name):
-        buffer = getattr(self, buffer_name) + bytes(process.readAllStandardOutput()).decode("utf-8", "replace")
-        lines = buffer.split("\n")
-        setattr(self, buffer_name, lines.pop())
-        for line in lines:
-            if not line.strip():
-                continue
-            try:
-                yield json.loads(line)
-            except ValueError:
-                pass
-
     @Slot()
     def _read_train(self):
-        for event in self._events(self.train_process, "_train_buffer"):
+        for event in self._train_events.feed(bytes(self.train_process.readAllStandardOutput())):
             if self.training_device is None:
                 continue
             state = self.state(self.training_device)
@@ -336,14 +320,14 @@ class AiStore(QObject):
 
     @Slot()
     def _read_live(self):
-        for event in self._events(self.live_process, "_live_buffer"):
+        for event in self._live_events.feed(bytes(self.live_process.readAllStandardOutput())):
             device_id = self.live_device
             if device_id is None:
                 continue
             state = self.state(device_id)
             if event.get("event") == "ready":
                 self.live_ready = True
-                state.status = "Model ready. Waiting for 30 consecutive complete samples."
+                state.status = f"Model ready. Waiting for {WINDOW_SIZE} consecutive complete samples."
                 self._request_live()
             elif event.get("event") == "prediction":
                 self.inflight = None

@@ -1,6 +1,7 @@
 from PySide6.QtWidgets import QFormLayout, QFrame, QLabel, QVBoxLayout
 
 from nodelink.ui.feature import FeatureDefinition, FeaturePanel
+from nodelink.ui.widgets import wrapped_label
 
 
 class OverviewPanel(FeaturePanel):
@@ -16,8 +17,7 @@ class OverviewPanel(FeaturePanel):
         self.address_label = QLabel(card)
         self.status_label = QLabel(card)
         self.profiles_label = QLabel(card)
-        self.services_label = QLabel(card)
-        self.services_label.setWordWrap(True)
+        self.services_label = wrapped_label("", card)
         form = QFormLayout(card)
         form.setContentsMargins(26, 26, 26, 26)
         form.setVerticalSpacing(20)

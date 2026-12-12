@@ -1,6 +1,35 @@
-"""Collapsed logs keep firmware screens focused on their primary actions."""
+"""Shared card layout and collapsed logs for both firmware screens."""
 from pathlib import Path
-from PySide6.QtWidgets import QFileDialog, QPlainTextEdit, QPushButton, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFileDialog, QFrame, QHBoxLayout, QPlainTextEdit, QPushButton,
+    QScrollArea, QToolButton, QVBoxLayout, QWidget,
+)
+
+def firmware_card(parent, *, spacing=18):
+    """Install a scrollable, centered firmware card and return its content layout."""
+    outer = QVBoxLayout(parent)
+    outer.setContentsMargins(30, 24, 30, 24)
+    scroll = QScrollArea(parent)
+    scroll.setWidgetResizable(True)
+    body = QWidget(scroll)
+    layout = QVBoxLayout(body)
+    layout.setContentsMargins(0, 0, 0, 0)
+    card = QFrame(body)
+    card.setObjectName("card")
+    card.setMaximumWidth(720)
+    content = QVBoxLayout(card)
+    content.setContentsMargins(26, 24, 26, 24)
+    content.setSpacing(spacing)
+    center = QHBoxLayout()
+    center.addStretch()
+    center.addWidget(card, 1)
+    center.addStretch()
+    layout.addLayout(center)
+    layout.addStretch()
+    scroll.setWidget(body)
+    outer.addWidget(scroll)
+    return card, content
+
 
 class FirmwareDetails(QWidget):
     def __init__(self, parent=None):

@@ -7,6 +7,7 @@ from pathlib import Path
 
 FEATURES = ("temperature_c", "supply_v", "rssi_dbm")
 WINDOW_SIZE = 30
+MIN_COMPLETE_SAMPLES = 150
 COLUMNS = ("recording_id", "device_id", "sequence", "uptime_ms", *FEATURES)
 
 
@@ -111,8 +112,8 @@ def make_windows(rows, mean, scale):
 def prepare_data(rows):
     import numpy as np
 
-    if sum(row.complete for row in rows) < 150:
-        raise ValueError("Record at least 150 complete samples (about 2.5 minutes); longer is better.")
+    if sum(row.complete for row in rows) < MIN_COMPLETE_SAMPLES:
+        raise ValueError(f"Record at least {MIN_COMPLETE_SAMPLES} complete samples (about 2.5 minutes); longer is better.")
     first, second = int(len(rows) * .6), int(len(rows) * .8)
     partitions = (rows[:first], rows[first:second], rows[second:])
     train_values = np.asarray([row.values for row in partitions[0] if row.complete], dtype=np.float32)

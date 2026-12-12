@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 
 from nodelink.core.diagnostics import export_csv
 from nodelink.ui.feature import FeatureDefinition, FeaturePanel
+from nodelink.ui.widgets import wrapped_label
 
 
 class EventTableModel(QAbstractTableModel):
@@ -56,11 +57,9 @@ class DiagnosticsPanel(FeaturePanel):
         self.store = context.controller.diagnostics
         title = QLabel("Diagnostics", self)
         title.setObjectName("pageTitle")
-        description = QLabel(
-            "Connection activity, commands, reported state, and errors for this board.", self
+        description = wrapped_label(
+            "Connection activity, commands, reported state, and errors for this board.", self, role='muted',
         )
-        description.setObjectName("muted")
-        description.setWordWrap(True)
 
         self.pause_button = QPushButton("Pause view", self)
         self.pause_button.setCheckable(True)
@@ -96,16 +95,12 @@ class DiagnosticsPanel(FeaturePanel):
         self.table.setColumnWidth(0, 180)
         self.table.setColumnWidth(1, 135)
         self.table.setColumnWidth(2, 80)
-        note = QLabel(
-            f"Latest {self.store.history.limit:,} events per board, retained until NodeLink closes. "
-            "Pause freezes the view while recording continues. Export saves the displayed rows.", self
-        )
-        note.setObjectName("muted")
-        note.setWordWrap(True)
-        self.feedback = QLabel(self)
-        self.feedback.setWordWrap(True)
+        note = wrapped_label(f"Latest {self.store.history.limit:,} events per board, retained until NodeLink closes. "
+            "Pause freezes the view while recording continues. Export saves the displayed rows.",
+            self,
+            role='muted')
+        self.feedback = wrapped_label("", self, role='muted')
         self.feedback.setTextFormat(Qt.TextFormat.PlainText)
-        self.feedback.setObjectName("muted")
         self.feedback.hide()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 20)
@@ -205,4 +200,4 @@ class DiagnosticsPanel(FeaturePanel):
         super().hideEvent(event)
 
 
-FEATURE = FeatureDefinition("diagnostics", "Diagnostics", DiagnosticsPanel, order=90)
+FEATURE = FeatureDefinition("diagnostics", "Diagnostics", DiagnosticsPanel, order=90, available_offline=True)

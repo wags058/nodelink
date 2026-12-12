@@ -8,6 +8,7 @@ from nodelink.protocols.lumaseq import is_newer_revision
 SERVICE_UUID = "8e7b0010-6c3a-4d2f-9b51-2e8f0a6c4d90"
 MONITOR_UUID = "8e7b0011-6c3a-4d2f-9b51-2e8f0a6c4d90"
 _PACKET = struct.Struct("<BBhHbBIQ")
+TELEMETRY_STALE_SECONDS = 3.5
 
 
 @dataclass(frozen=True)

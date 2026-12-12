@@ -1,22 +1,19 @@
 """LumaSeq controls, reported settings, and an illustrative timing display."""
 
-from PySide6.QtCore import Slot
-from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget,
-)
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from nodelink.core.contracts import SessionStatus
 from nodelink.features._lumaseq_controls import LumaSeqControls
 from nodelink.features._lumaseq_waveform import LumaSeqWaveform
 from nodelink.protocols.lumaseq import SequencerMode
 from nodelink.ui.feature import FeatureDefinition, FeaturePanel
+from nodelink.ui.widgets import scroll_content, wrapped_label
 
 
 class LumaSeqPanel(FeaturePanel):
     def __init__(self, context, parent=None):
         super().__init__(parent)
         self.device_id = context.device_id
-        self.verifications = context.controller.verifications
         content = QWidget(self)
         title = QLabel("LumaSeq", content)
         title.setObjectName("featureTitle")
@@ -51,8 +48,6 @@ class LumaSeqPanel(FeaturePanel):
             strip_layout.addLayout(group, 1)
 
         self.controls = LumaSeqControls(content)
-        self.verifications.changed.connect(self._verification_changed)
-        self._verification_changed(self.device_id)
         self.controls.command_requested.connect(
             lambda payload: context.send_command("lumaseq", payload)
         )
@@ -60,11 +55,9 @@ class LumaSeqPanel(FeaturePanel):
             lambda payloads: context.send_commands("lumaseq", payloads)
         )
         self.waveform = LumaSeqWaveform(content)
-        note = QLabel(
-            "Choose settings, then press Start. Timing source is shown above the waveform.", content
+        note = wrapped_label(
+            "Choose settings, then press Start. Timing source is shown above the waveform.", content, role='muted',
         )
-        note.setObjectName("muted")
-        note.setWordWrap(True)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(20, 16, 20, 16)
         layout.setSpacing(12)
@@ -74,18 +67,7 @@ class LumaSeqPanel(FeaturePanel):
         layout.addWidget(self.waveform, 1)
         layout.addWidget(note)
 
-        scroll = QScrollArea(self)
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setWidget(content)
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scroll)
-
-    @Slot(str)
-    def _verification_changed(self, device_id):
-        if device_id == self.device_id:
-            self.controls.set_locked(self.verifications.active(device_id))
+        scroll_content(self, content)
 
     def on_session(self, info):
         connected = info.status == SessionStatus.CONNECTED

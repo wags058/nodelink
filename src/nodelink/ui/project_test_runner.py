@@ -1,14 +1,16 @@
 """Run repository pytest suites in a separate, cancellable Python process."""
 
+import codecs
 import csv
 import importlib.util
-import sys
 import tempfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
+from PySide6.QtCore import QObject, QProcess, QTimer, Signal
+
+from nodelink.ui.processes import configure_python_process
 
 
 @dataclass(frozen=True)
@@ -45,6 +47,7 @@ class ProjectTestRunner(QObject):
         self.hardware_guard = hardware_guard or (lambda address: "")
         self.results = []
         self.output = ""
+        self._output_decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self.status = "Ready"
         self.active = False
         self.cancelled = False
@@ -88,33 +91,28 @@ class ProjectTestRunner(QObject):
         self._hardware = mode == "hardware" or (mode == "all" and include_hardware)
         self.results = []
         self.output = ""
+        self._output_decoder.reset()
         self.cancelled = False
         self.exit_code = None
         self.active = True
         self.status = "Running " + mode + " tests..."
-        executable = Path(sys.executable)
-        if executable.name.lower() == "pythonw.exe":
-            executable = executable.with_name("python.exe")
         args = ["-m", "nodelink.pytest_worker", str(self._cancel_file), self.MODES[mode], "-v", "--tb=short", "--color=no", "--capture=tee-sys",
                 "--junitxml=" + str(self._report)]
         if mode == "hardware" or (mode == "all" and include_hardware):
             args.extend(["--run-hardware", "--device", address.strip()])
-        env = QProcessEnvironment.systemEnvironment()
-        env.insert("QT_QPA_PLATFORM", "offscreen")
-        env.insert("PYTHONUNBUFFERED", "1")
-        env.insert("PYTHONIOENCODING", "utf-8")
-        env.remove("PYTEST_ADDOPTS")
-        env.remove("PYTEST_CURRENT_TEST")
-        self.process.setProcessEnvironment(env)
+        configure_python_process(
+            self.process,
+            environment={"QT_QPA_PLATFORM": "offscreen"},
+            remove_environment=("PYTEST_ADDOPTS", "PYTEST_CURRENT_TEST"),
+        )
         self.process.setWorkingDirectory(str(self.root))
-        self.process.setProgram(str(executable))
         self.process.setArguments(args)
         self.changed.emit()
         self.process.start()
         return True
 
     def _read_output(self):
-        text = bytes(self.process.readAllStandardOutput()).decode("utf-8", errors="replace")
+        text = self._output_decoder.decode(bytes(self.process.readAllStandardOutput()))
         self.output = (self.output + text)[-300000:]
         self.changed.emit()
 
@@ -136,6 +134,7 @@ class ProjectTestRunner(QObject):
         if not self.active:
             return
         self._read_output()
+        self.output = (self.output + self._output_decoder.decode(b"", final=True))[-300000:]
         self.exit_code = exit_code
         report_error = ""
         if self._report.is_file():

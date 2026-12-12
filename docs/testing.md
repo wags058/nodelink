@@ -64,8 +64,9 @@ project environment. The explicit .venv Python command also remains valid.
   both modes, all three default test speeds, per-step tolerance boundaries, incorrect
   start phase/order, missing data, no-data timeouts, per-device command ownership,
   in-flight manual batches, concurrent board runs, cancellation, transport errors,
-  failed restoration, connection replacement, CSV export, offline results, and
-  orderly application shutdown through the real Qt worker.
+  failed restoration, connection replacement, CSV export, and suite shutdown.
+  These backend checks support the opt-in pytest hardware suite; there is no
+  separate board-timing GUI workflow.
 - Project-runner tests launch real child processes against small fixture projects,
   covering suite arguments, hardware opt-in/connection ownership, pass/fail/skip
   reports, collection errors, CSV, cancellation with finally cleanup, reruns, and

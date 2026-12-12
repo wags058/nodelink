@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable, TYPE_CHECKING
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QWidget
 
 from nodelink.core.contracts import SessionInfo
@@ -33,6 +34,25 @@ class FeaturePanel(QWidget):
         pass
 
 
+class RefreshingFeaturePanel(FeaturePanel):
+    """Refresh visible telemetry panels; keep hidden panels from polling."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.timer = QTimer(self)
+        self.timer.setInterval(500)
+        self.timer.timeout.connect(self.refresh)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh()
+        self.timer.start()
+
+    def hideEvent(self, event):
+        self.timer.stop()
+        super().hideEvent(event)
+
+
 @dataclass(frozen=True)
 class FeatureDefinition:
     id: str
@@ -40,3 +60,4 @@ class FeatureDefinition:
     factory: Callable[[FeatureContext, QWidget | None], FeaturePanel]
     required_capabilities: frozenset[str] = field(default_factory=frozenset)
     order: int = 100
+    available_offline: bool = False

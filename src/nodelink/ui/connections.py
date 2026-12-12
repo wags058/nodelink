@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from nodelink.core.contracts import SessionStatus
+from nodelink.ui.widgets import wrapped_label
 
 
 class ConnectionsPage(QWidget):
@@ -64,23 +65,17 @@ class ConnectionsPage(QWidget):
         completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self.device_combo.currentIndexChanged.connect(self._update_actions)
         self.device_combo.editTextChanged.connect(self._update_actions)
-        self.selection_note = QLabel(
-            "This device is already connected. Select it in the sidebar.", card
+        self.selection_note = wrapped_label(
+            "This device is already connected. Select it in the sidebar.", card, role='muted',
         )
-        self.selection_note.setObjectName("muted")
-        self.selection_note.setWordWrap(True)
         self.selection_note.hide()
-        self.summary = QLabel("", card)
-        self.summary.setObjectName("muted")
-        self.summary.setWordWrap(True)
+        self.summary = wrapped_label("", card, role='muted')
         self.summary.hide()
         card_layout.addLayout(heading)
         card_layout.addWidget(self.device_combo)
         card_layout.addWidget(self.selection_note)
         card_layout.addWidget(self.summary)
-        self.error_label = QLabel(self)
-        self.error_label.setObjectName("errorMessage")
-        self.error_label.setWordWrap(True)
+        self.error_label = wrapped_label("", self, role='errorMessage')
         self.error_label.hide()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 30, 32, 28)

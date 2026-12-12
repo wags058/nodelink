@@ -1,12 +1,12 @@
 """Two-action GitHub firmware updates with an optional detail log."""
 from PySide6.QtCore import Slot
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
-    QScrollArea, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QProgressBar, QPushButton,
 )
 from nodelink.firmware.package import SMP_SERVICE, version_tuple
 from nodelink.ui.feature import FeatureDefinition, FeaturePanel
-from nodelink.ui.firmware_details import FirmwareDetails, display_version
+from nodelink.ui.firmware_widgets import FirmwareDetails, display_version, firmware_card
+from nodelink.ui.widgets import wrapped_label
 
 class FirmwarePanel(FeaturePanel):
     def __init__(self, context, parent=None):
@@ -15,23 +15,10 @@ class FirmwarePanel(FeaturePanel):
         self.store = context.controller.firmware
         self.releases = context.controller.releases
         self.pending_update = False
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(30, 24, 30, 24)
-        scroll = QScrollArea(self)
-        scroll.setWidgetResizable(True)
-        body = QWidget(scroll)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 0, 0)
-        self.card = QFrame(body)
-        self.card.setObjectName("card")
-        self.card.setMaximumWidth(720)
-        card = QVBoxLayout(self.card)
-        card.setContentsMargins(26, 24, 26, 24)
-        card.setSpacing(18)
+        self.card, card = firmware_card(self)
         title = QLabel("Firmware updates", self.card)
         title.setObjectName("cardTitle")
-        self.identity = QLabel(self.card)
-        self.identity.setWordWrap(True)
+        self.identity = wrapped_label("", self.card)
         self.available = QLabel(self.card)
         self.check = QPushButton("Check for updates", self.card)
         self.update = QPushButton("Update firmware", self.card)
@@ -39,9 +26,7 @@ class FirmwarePanel(FeaturePanel):
         row = QHBoxLayout()
         row.addWidget(self.check)
         row.addWidget(self.update)
-        self.status = QLabel(self.card)
-        self.status.setWordWrap(True)
-        self.status.setObjectName("muted")
+        self.status = wrapped_label("", self.card, role='muted')
         self.progress = QProgressBar(self.card)
         self.progress.hide()
         self.cancel = QPushButton("Cancel update", self.card)
@@ -52,14 +37,6 @@ class FirmwarePanel(FeaturePanel):
         card.addLayout(row)
         for item in (self.status, self.progress, self.cancel, self.details):
             card.addWidget(item)
-        center = QHBoxLayout()
-        center.addStretch()
-        center.addWidget(self.card, 1)
-        center.addStretch()
-        layout.addLayout(center)
-        layout.addStretch()
-        scroll.setWidget(body)
-        outer.addWidget(scroll)
         self.check.clicked.connect(self._check)
         self.update.clicked.connect(self._update)
         self.cancel.clicked.connect(self._cancel)
@@ -146,5 +123,5 @@ class FirmwarePanel(FeaturePanel):
 
 FEATURE = FeatureDefinition(
     id="firmware", title="Firmware", factory=FirmwarePanel,
-    required_capabilities=frozenset({"firmware.info"}), order=25,
+    required_capabilities=frozenset({"firmware.info"}), order=25, available_offline=True,
 )

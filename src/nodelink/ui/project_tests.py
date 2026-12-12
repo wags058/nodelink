@@ -1,11 +1,11 @@
-"""Project test controls shared by the application page and board feature tab."""
+"""Run project pytest suites from the application sidebar."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout,
-    QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QTableWidget,
-    QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
+    QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
 )
+from nodelink.ui.widgets import button_row, fill_table, read_only_table, wrapped_label
 
 
 class ProjectTestsPanel(QWidget):
@@ -23,37 +23,29 @@ class ProjectTestsPanel(QWidget):
         self.address = QLineEdit(self)
         self.address.setPlaceholderText("Exact board Bluetooth address")
         self.address.setAccessibleName("Hardware test board address")
-        self.description = QLabel(self)
-        self.description.setObjectName("muted")
-        self.description.setWordWrap(True)
-        self.readiness = QLabel(self)
-        self.readiness.setWordWrap(True)
+        self.description = wrapped_label("", self, role='muted')
+        self.readiness = wrapped_label("", self)
         self.readiness.setTextFormat(Qt.TextFormat.PlainText)
         self.run_button = QPushButton("Run suite", self)
         self.run_button.setObjectName("primary")
         self.cancel_button = QPushButton("Cancel", self)
         self.export_button = QPushButton("Export CSV", self)
-        self.progress = QLabel(self)
-        self.progress.setWordWrap(True)
+        self.progress = wrapped_label("", self)
         self.progress.setTextFormat(Qt.TextFormat.PlainText)
-        self.table = QTableWidget(0, 4, self)
+        self.table = read_only_table(("Test", "Result", "Seconds", "Details"), self)
         self.table.setAccessibleName("Project test results")
-        self.table.setHorizontalHeaderLabels(("Test", "Result", "Seconds", "Details"))
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.setColumnWidth(1, 75)
         self.table.setColumnWidth(2, 60)
         self.table.setColumnWidth(3, 140)
-        self.table.verticalHeader().hide()
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setMinimumHeight(120)
         self.output = QPlainTextEdit(self)
         self.output.setReadOnly(True)
         self.output.setMaximumBlockCount(3000)
         self.output.setAccessibleName("pytest output")
         self.output.setMinimumHeight(90)
-        self.feedback = QLabel(self)
-        self.feedback.setWordWrap(True)
+        self.feedback = wrapped_label("", self)
         self.feedback.setTextFormat(Qt.TextFormat.PlainText)
         self.feedback.hide()
         selection = QHBoxLayout()
@@ -61,10 +53,7 @@ class ProjectTestsPanel(QWidget):
         selection.addWidget(self.mode_combo)
         selection.addWidget(self.include_hardware)
         selection.addStretch()
-        actions = QHBoxLayout()
-        for button in (self.run_button, self.cancel_button, self.export_button):
-            actions.addWidget(button)
-        actions.addStretch()
+        actions = button_row(self.run_button, self.cancel_button, self.export_button)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 16, 20, 16)
         layout.addLayout(selection)
@@ -112,12 +101,10 @@ class ProjectTestsPanel(QWidget):
         self.progress.setText(runner.status)
         if self._shown_results != runner.results:
             self._shown_results = list(runner.results)
-            self.table.setRowCount(len(runner.results))
-            for row, result in enumerate(runner.results):
-                for col, value in enumerate((result.name, result.outcome, result.duration, result.details)):
-                    item = QTableWidgetItem(value)
-                    item.setToolTip(value)
-                    self.table.setItem(row, col, item)
+            fill_table(self.table, (
+                (result.name, result.outcome, result.duration, result.details)
+                for result in runner.results
+            ), tooltips=True)
         if self._shown_output != runner.output:
             self._shown_output = runner.output
             self.output.setPlainText(runner.output)

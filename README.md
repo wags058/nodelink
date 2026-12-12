@@ -10,7 +10,7 @@ capabilities that board exposes.
 - A single main window with a persistent device sidebar.
 - A global Settings page with saved Light/Dark appearance modes.
 - Per-device Diagnostics with timestamped events, pause/clear, and CSV export.
-- Automated LumaSeq checks for playback, LED order, and timing, with CSV results.
+- A sidebar pytest runner with unit, GUI, and opt-in hardware suites and CSV results.
 - Scan nearby BLE devices into a searchable results dropdown.
 - Connect, disconnect, and reconnect individual boards.
 - Remember successfully connected boards across application restarts.
@@ -54,7 +54,7 @@ a successful write is separate from the state subsequently reported by firmware.
 Each board keeps its own latest 1,000 events, including activity before opening
 the tab. History remains available after disconnects and failed connections, and
 continues across reconnects until NodeLink closes. Select an offline board in the
-sidebar to inspect Diagnostics or retained Automated tests results while offline.
+sidebar to inspect Diagnostics while offline.
 
 **Pause view** freezes the displayed rows while recording continues. **Resume
 view** shows the latest retained events. **Clear log** clears only this board,
@@ -69,9 +69,9 @@ general scan error cannot be attributed to a specific board.
 
 ## Automated tests
 
-Open **Automated tests** in the sidebar or in a board's feature tabs.
+Open **Automated tests** in the sidebar.
 Choose **All**, **Unit**, **GUI**, or **Hardware** and click **Run suite**.
-The tab runs pytest directly and shows per-test results, failure details, and
+The page runs pytest directly and shows per-test results, failure details, and
 live output. **Cancel** stops a run; **Export CSV** saves completed results.
 
 Unit and GUI tests need no connected board or LED timing feedback. All skips
@@ -114,9 +114,9 @@ uptime in ms. The timestamp follows successful GPIO writes; this is firmware
 timing rather than electrical measurement at the pins.
 
 The graph uses board timestamps, so delayed BLE delivery does not stretch edge
-spacing. Its right edge is **LATEST**, the newest received board report, rather
-than a claim of synchronization with the PC clock. It never generates extra
-edges between reports. Missing sequences leave a blank gap and marker; Diagnostics
+spacing. A separate viewport scrolls at a 60 FPS target between reports;
+the latest report stays at its actual timestamp behind **NOW**. The viewport
+never creates samples or extends measured levels into unreported time. Missing sequences leave a blank gap and marker; Diagnostics
 records the gap and timing. A running stream without recent updates shows
 **STALE** and unknown indicators. An advertised timing stream with no valid sample
 shows **WAITING**. Invalid packets or a timing subscription failure are logged
@@ -178,12 +178,7 @@ NodeLink leaves the board's locally generated pattern running.
 
 ## Tests
 
-Open **Automated tests** in the sidebar or a board's feature tabs. Choose All, Unit, GUI, or Hardware and
-click **Run suite**. Live output appears below the per-test results table;
-completed results can be exported as CSV. No board is needed for Unit or GUI.
-All skips physical-board tests unless **Include hardware tests** is checked.
-Hardware runs require an exact board address and all NodeLink connections
-to be disconnected so the test process can own the Bluetooth connection.
+Run the same suites from the command line:
 
 ```powershell
 cd C:\git_projects\nodelink

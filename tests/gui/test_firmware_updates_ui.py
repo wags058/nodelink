@@ -86,3 +86,47 @@ def test_download_completion_cannot_update_a_disconnected_board(qapp):
     finally:
         window.close()
         qapp.processEvents()
+
+
+@pytest.mark.parametrize("cancelled, worker_error, exit_code, succeeds", [
+    (False, "", 0, True),
+    (True, "", 0, False),
+    (False, "Download failed.", 0, False),
+    (False, "", 1, False),
+])
+def test_download_completion_only_signals_a_successful_request(
+    qapp, tmp_path, cancelled, worker_error, exit_code, succeeds,
+):
+    import json
+    from types import SimpleNamespace
+    from nodelink.ui.processes import JsonLineReader
+    from nodelink.ui.releases import ReleaseDownloads
+
+    downloads = ReleaseDownloads(root=tmp_path)
+    received = []
+    downloads.downloaded.connect(lambda *args: received.append(args))
+    manifest = tmp_path / "request.json"
+    manifest.write_text("{}", encoding="utf-8")
+    event = {"path": "verified-package.nlfw"}
+    if worker_error:
+        event["error"] = worker_error
+    payload = json.dumps(event).encode() + b"\n"
+    process = SimpleNamespace(
+        readAllStandardOutput=lambda: payload,
+        deleteLater=lambda: None,
+        kill=lambda: None,
+    )
+    downloads.state("board").active = True
+    downloads.jobs["board"] = {
+        "process": process, "manifest": manifest, "events": JsonLineReader(),
+        "result": None, "path": "", "error": "",
+    }
+    if cancelled:
+        # Cancel can arrive after the child exits but before Qt delivers finished.
+        downloads.cancel("board")
+    downloads._finished("board", exit_code)
+    assert received == ([("board", "verified-package.nlfw")] if succeeds else [])
+    assert not downloads.state("board").active
+    assert not downloads.jobs and not manifest.exists()
+    if cancelled:
+        assert "cancelled" in downloads.state("board").message.lower()

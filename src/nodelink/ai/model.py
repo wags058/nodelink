@@ -130,7 +130,7 @@ def read_experiment(folder):
                 raise ValueError()
         for key in ("example_actual", "example_reconstructed"):
             values = report[key]
-            if len(values) != 30 or any(len(row) != 3 for row in values):
+            if len(values) != WINDOW_SIZE or any(len(row) != len(FEATURES) for row in values):
                 raise ValueError()
             if not all(isinstance(v, (int, float)) and math.isfinite(v) for row in values for v in row):
                 raise ValueError()

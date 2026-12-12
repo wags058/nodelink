@@ -3,7 +3,6 @@
 import asyncio
 import concurrent.futures
 import threading
-from uuid import uuid4
 
 from PySide6.QtCore import QObject, Signal, Slot
 
@@ -12,8 +11,6 @@ from nodelink.firmware.manager import FirmwareManager
 from nodelink.ui.firmware import FirmwareStore
 
 from nodelink.ui.diagnostics import DiagnosticsStore
-from nodelink.ui.verification import VerificationStore
-from nodelink.verification.runner import VerificationManager
 
 
 class AppController(QObject):
@@ -22,7 +19,6 @@ class AppController(QObject):
     session_changed = Signal(object)
     state_changed = Signal(str, str, object)
     diagnostic_event = Signal(object)
-    verification_event = Signal(object)
     operation_failed = Signal(str)
     scanning_changed = Signal(bool)
     stopped = Signal()
@@ -36,9 +32,6 @@ class AppController(QObject):
         self._firmware = None
         self.diagnostics = DiagnosticsStore(self)
         self.diagnostic_event.connect(self.diagnostics.record)
-        self.verifications = VerificationStore(self)
-        self.verification_event.connect(self.verifications.record)
-        self._verifier = None
         self._definitions = tuple(transports)
         self._profiles = tuple(profiles)
         self._ready = threading.Event()
@@ -83,12 +76,10 @@ class AppController(QObject):
             self._profiles,
             events,
         )
-        self._verifier = VerificationManager(self._hub, self.verification_event.emit)
         self._firmware = FirmwareManager(self._hub, self.firmware_event.emit)
         self._ready.set()
         await self._stop.wait()
         await self._firmware.close()
-        await self._verifier.close()
         await self._hub.close()
 
     def _submit(self, coroutine):
@@ -127,23 +118,7 @@ class AppController(QObject):
         if self.firmware.state(device_id).active:
             self.operation_failed.emit("Finish or cancel the firmware operation before disconnecting.")
             return
-        self._submit(self._disconnect_after_tests(device_id))
-
-    async def _disconnect_after_tests(self, device_id):
-        await self._verifier.cancel(device_id)
-        await self._hub.disconnect(device_id)
-
-    @Slot(str, object)
-    def start_verification(self, device_id, options):
-        if self._closing or self._stopped:
-            return
-        run_id = uuid4().hex
-        if self.verifications.begin(device_id, run_id):
-            self._submit(self._verifier.run(device_id, options, run_id))
-
-    @Slot(str)
-    def cancel_verification(self, device_id):
-        self._submit(self._verifier.cancel(device_id))
+        self._submit(self._hub.disconnect(device_id))
 
     @Slot(str, str, object)
     def send_command(self, device_id, profile_id, payload):

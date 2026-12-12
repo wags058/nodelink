@@ -1,11 +1,12 @@
 """Simple J-Link provisioning with advanced tools kept out of the main flow."""
 from PySide6.QtCore import Slot
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel,
+    QLineEdit, QPushButton, QToolButton, QVBoxLayout, QWidget,
 )
 from nodelink.firmware.package import load_package
-from nodelink.ui.firmware_details import FirmwareDetails, display_version
+from nodelink.ui.firmware_widgets import FirmwareDetails, display_version, firmware_card
+from nodelink.ui.widgets import wrapped_label
 
 class FirmwareToolsPage(QWidget):
     KEY = "jlink"
@@ -14,21 +15,8 @@ class FirmwareToolsPage(QWidget):
         self.runner, self.releases = runner, releases
         self.pending_serial = None
         self.local_version = ""
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(30, 24, 30, 24)
-        scroll = QScrollArea(self)
-        scroll.setWidgetResizable(True)
-        body = QWidget(scroll)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 0, 0)
-        card = QFrame(body)
-        card.setObjectName("card")
-        card.setMaximumWidth(720)
-        content = QVBoxLayout(card)
-        content.setContentsMargins(26, 24, 26, 24)
-        content.setSpacing(16)
-        intro = QLabel("Connect your board's J-Link USB port.", card)
-        intro.setWordWrap(True)
+        card, content = firmware_card(self, spacing=16)
+        intro = wrapped_label("Connect your board's J-Link USB port.", card)
         self.probes = QComboBox(card)
         self.probes.setPlaceholderText("Select a board")
         self.scan = QPushButton("Find board", card)
@@ -48,9 +36,7 @@ class FirmwareToolsPage(QWidget):
         actions = QHBoxLayout()
         actions.addWidget(self.check)
         actions.addWidget(self.program)
-        self.status = QLabel(card)
-        self.status.setObjectName("muted")
-        self.status.setWordWrap(True)
+        self.status = wrapped_label("", card, role='muted')
         self.advanced_toggle = QToolButton(card)
         self.advanced_toggle.setText("Advanced")
         self.advanced_toggle.setCheckable(True)
@@ -78,14 +64,6 @@ class FirmwareToolsPage(QWidget):
         content.addLayout(actions)
         for item in (self.ack, self.status, self.advanced_toggle, self.advanced, self.details):
             content.addWidget(item)
-        centered = QHBoxLayout()
-        centered.addStretch()
-        centered.addWidget(card, 1)
-        centered.addStretch()
-        layout.addLayout(centered)
-        layout.addStretch()
-        scroll.setWidget(body)
-        outer.addWidget(scroll)
         runner.changed.connect(self.refresh)
         releases.changed.connect(self._release_changed)
         releases.downloaded.connect(self._downloaded)

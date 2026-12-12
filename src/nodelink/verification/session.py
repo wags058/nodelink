@@ -5,7 +5,6 @@ from collections import deque
 from time import monotonic
 
 from nodelink.core.contracts import SessionStatus
-from nodelink.protocols.lumaseq import encode_running
 from nodelink.protocols.lumaseq_timing import newer_timing
 
 

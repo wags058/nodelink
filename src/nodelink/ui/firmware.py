@@ -1,13 +1,12 @@
 """GUI-thread firmware state survives feature-panel recreation on reboot."""
-import json
 import time
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from PySide6.QtCore import QObject, QProcess, QSettings, Signal, Slot
 from nodelink.core.contracts import SessionStatus
 from nodelink.firmware.package import load_package
 from nodelink.firmware.wired import locate_nrfutil
+from nodelink.ui.processes import JsonLineReader, configure_python_process
 
 @dataclass
 class FirmwareState:
@@ -83,12 +82,9 @@ class WiredFlasher(QObject):
         self.active = False
         self.action = None
         self._success = False
-        self._buffer = ""
+        self._events = JsonLineReader()
         self.process = QProcess(self)
-        python = Path(sys.executable)
-        if python.name.lower() == "pythonw.exe":
-            python = python.with_name("python.exe")
-        self.process.setProgram(str(python))
+        configure_python_process(self.process)
         self.process.readyReadStandardOutput.connect(self._read)
         self.process.readyReadStandardError.connect(self._stderr)
         self.process.finished.connect(self._finished)
@@ -102,7 +98,8 @@ class WiredFlasher(QObject):
         if problem:
             raise ValueError(problem)
         self.settings.setValue("firmware/nrfutil", self.executable)
-        self.action, self.active, self._success, self._buffer = action, True, False, ""
+        self.action, self.active, self._success = action, True, False
+        self._events.reset()
         self.message = "Scanning connected debug probes..." if action == "list" else "Programming the selected board. Keep USB connected."
         self.updated_at = time.monotonic()
         self.log.append(self.message)
@@ -120,14 +117,7 @@ class WiredFlasher(QObject):
         self._start("flash", [serial, self.package])
     @Slot()
     def _read(self):
-        self._buffer += bytes(self.process.readAllStandardOutput()).decode("utf-8", "replace")
-        lines = self._buffer.split("\n")
-        self._buffer = lines.pop()
-        for line in lines:
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
+        for event in self._events.feed(bytes(self.process.readAllStandardOutput())):
             if "probes" in event:
                 self.probes = event["probes"]
                 self.message = f"{len(self.probes)} connected probe(s) found."

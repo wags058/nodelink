@@ -30,6 +30,7 @@ class MainWindow(QMainWindow):
         self.setProperty("nodelinkWindow", True)
         self.controller = controller
         self.features = tuple(features)
+        self._offline_features = {feature.id for feature in self.features if feature.available_offline}
         self.device_store = device_store
         self.preferences = preferences
         self.known_devices = {}
@@ -106,7 +107,7 @@ class MainWindow(QMainWindow):
         shell.addWidget(content, 1)
         self.setCentralWidget(root)
         self.statusBar().setSizeGripEnabled(False)
-        self.statusBar().showMessage("Ready â€” connect a board to begin")
+        self.statusBar().showMessage("Ready — connect a board to begin")
 
         self.tabs.currentChanged.connect(self._tab_changed)
         self.sidebar.selection_changed.connect(self.select_device)
@@ -137,25 +138,22 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         apply_native_window_style(self)
 
+    def _show_page(self, mode, page, title=""):
+        self._page_mode = mode
+        self.context_header.setVisible(bool(title))
+        self.tabs.hide()
+        self.pages.setCurrentWidget(page)
+        self.device_title.setText(title)
+        self.connection_status.hide()
+        self.sidebar.settings_button.setChecked(mode == "settings")
+
     @Slot()
     def show_connections(self):
-        self._page_mode = "connections"
-        self.context_header.hide()
-        self.tabs.hide()
-        self.pages.setCurrentWidget(self.connections)
-        self.device_title.setText("")
-        self.connection_status.hide()
-        self.sidebar.settings_button.setChecked(False)
+        self._show_page("connections", self.connections)
 
     @Slot()
     def show_settings(self):
-        self._page_mode = "settings"
-        self.context_header.show()
-        self.tabs.hide()
-        self.pages.setCurrentWidget(self.settings_page)
-        self.device_title.setText("Settings")
-        self.connection_status.hide()
-        self.sidebar.settings_button.setChecked(True)
+        self._show_page("settings", self.settings_page, "Settings")
 
     def _wired_guard(self):
         if any(info.status in (SessionStatus.CONNECTED, SessionStatus.CONNECTING, SessionStatus.DISCONNECTING)
@@ -167,13 +165,7 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def show_firmware_tools(self):
-        self._page_mode = "firmware_tools"
-        self.context_header.show()
-        self.tabs.hide()
-        self.device_title.setText("J-Link Firmware")
-        self.connection_status.hide()
-        self.sidebar.settings_button.setChecked(False)
-        self.pages.setCurrentWidget(self.firmware_tools)
+        self._show_page("firmware_tools", self.firmware_tools, "J-Link Firmware")
 
     def _hardware_test_guard(self, address):
         if self.wired.active or any(s.active for s in self.controller.firmware.states.values()):
@@ -185,13 +177,7 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def show_project_tests(self):
-        self._page_mode = "project_tests"
-        self.context_header.show()
-        self.tabs.hide()
-        self.device_title.setText("Automated tests")
-        self.connection_status.hide()
-        self.sidebar.settings_button.setChecked(False)
-        self.pages.setCurrentWidget(self.project_tests_page)
+        self._show_page("project_tests", self.project_tests_page, "Automated tests")
         self.project_tests_page.refresh()
 
     @Slot()
@@ -226,7 +212,7 @@ class MainWindow(QMainWindow):
         available = page.features if page else []
         if not connected:
             available = [(key, title) for key, title in available
-                         if key in ("diagnostics", "ai_lab", "firmware")]
+                         if key in self._offline_features]
         if available:
             for feature_id, title in available:
                 index = self.tabs.addTab(title)
@@ -259,7 +245,7 @@ class MainWindow(QMainWindow):
         info = self.sessions.get(self.selected_device_id)
         if page is None or info is None:
             return
-        if info.status != SessionStatus.CONNECTED and self.tabs.tabData(index) not in ("diagnostics", "ai_lab", "firmware"):
+        if info.status != SessionStatus.CONNECTED and self.tabs.tabData(index) not in self._offline_features:
             return
         self._page_mode = "device"
         self.sidebar.settings_button.setChecked(False)
@@ -394,8 +380,5 @@ class MainWindow(QMainWindow):
         if not self._closing:
             self._closing = True
             self.setEnabled(False)
-            testing = any(self.controller.verifications.active(key) for key in self.sessions)
-            message = ("Restoring settings and disconnecting boards..." if testing
-                       else "Disconnecting boards...")
-            self.statusBar().showMessage(message)
+            self.statusBar().showMessage("Disconnecting boards...")
             self.controller.shutdown()

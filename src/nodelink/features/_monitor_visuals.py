@@ -5,6 +5,7 @@ from collections import deque
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout, QWidget
+from nodelink.ui.widgets import wrapped_label
 
 
 class MetricGauge(QWidget):
@@ -133,9 +134,7 @@ class MetricCard(QFrame):
         heading = QLabel(title, self)
         heading.setObjectName("cardTitle")
         heading.setFixedHeight(24)
-        caption = QLabel(subtitle, self)
-        caption.setObjectName("muted")
-        caption.setWordWrap(True)
+        caption = wrapped_label(subtitle, self, role='muted')
         caption.setFixedHeight(36)
         self.gauge = MetricGauge(kind, accent, self)
         self.value_label = QLabel("--", self)
@@ -150,9 +149,7 @@ class MetricCard(QFrame):
         self.state_label.setObjectName("muted")
         self.state_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.chart = HistoryGraph(accent, span, self)
-        self.statistics = QLabel("No samples yet", self)
-        self.statistics.setObjectName("muted")
-        self.statistics.setWordWrap(True)
+        self.statistics = wrapped_label("No samples yet", self, role='muted')
         history_title = QLabel("Last 60 seconds", self)
         history_title.setObjectName("muted")
         layout = QVBoxLayout(self)

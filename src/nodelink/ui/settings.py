@@ -1,7 +1,11 @@
 """Global preferences, independent of connected boards and feature tabs."""
 
 from PySide6.QtCore import QSignalBlocker, Signal
-from PySide6.QtWidgets import QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout,
+    QWidget,
+)
+from nodelink.ui.widgets import wrapped_label
 
 
 class SettingsPage(QWidget):
@@ -30,11 +34,9 @@ class SettingsPage(QWidget):
         form = QFormLayout()
         form.setHorizontalSpacing(28)
         form.addRow("Color mode", self.theme_combo)
-        note = QLabel(
-            "Changes apply immediately and are saved for your next session.", appearance
+        note = wrapped_label(
+            "Changes apply immediately and are saved for your next session.", appearance, role='muted',
         )
-        note.setObjectName("muted")
-        note.setWordWrap(True)
         section.addWidget(heading)
         section.addLayout(form)
         section.addWidget(note)
@@ -56,9 +58,7 @@ class SettingsPage(QWidget):
             row = QHBoxLayout()
             row.addWidget(source, 1)
             row.addWidget(save)
-            status = QLabel("Uses your existing GitHub sign-in.", firmware)
-            status.setObjectName("muted")
-            status.setWordWrap(True)
+            status = wrapped_label("Uses your existing GitHub sign-in.", firmware, role='muted')
             def save_repository():
                 try:
                     releases.set_repository(source.text())

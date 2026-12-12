@@ -6,18 +6,20 @@ import weakref
 from pathlib import Path
 from uuid import uuid4
 
-from PySide6.QtCore import Qt, QTimer, Slot
+from PySide6.QtCore import Qt, Slot
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
-    QHeaderView, QLabel, QListWidget, QPlainTextEdit, QProgressBar, QPushButton,
-    QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+    QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QListWidget, QPlainTextEdit,
+    QProgressBar, QPushButton, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from nodelink.ai.data import MIN_COMPLETE_SAMPLES, WINDOW_SIZE
+from nodelink.protocols.board_monitor import TELEMETRY_STALE_SECONDS
 from nodelink.features._ai_charts import LearningChart
-from nodelink.ui.feature import FeatureDefinition, FeaturePanel
+from nodelink.ui.feature import FeatureDefinition, RefreshingFeaturePanel
+from nodelink.ui.widgets import button_row, fill_table, read_only_table, wrapped_label
 
 
-class AiLabPanel(FeaturePanel):
+class AiLabPanel(RefreshingFeaturePanel):
     def __init__(self, context, parent=None):
         super().__init__(parent)
         self.device_id, self.store = context.device_id, context.controller.ai
@@ -29,12 +31,10 @@ class AiLabPanel(FeaturePanel):
         self._summary = None
         title = QLabel("AI Lab", self)
         title.setObjectName("featureTitle")
-        description = QLabel(
-            "Record normal board behavior, train a Keras autoencoder, and analyze live data on this computer.", self)
-        description.setWordWrap(True)
-        description.setObjectName("muted")
-        self.status = QLabel(self)
-        self.status.setWordWrap(True)
+        description = wrapped_label(
+            "Record normal board behavior, train a Keras autoencoder, and analyze live data on this computer.", self, role='muted',
+        )
+        self.status = wrapped_label("", self)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.steps = QTabWidget(self)
         self._build_data()
@@ -49,9 +49,6 @@ class AiLabPanel(FeaturePanel):
         layout.addWidget(self.steps, 1)
         layout.addWidget(self.status)
         self.store.changed.connect(self._changed)
-        self.timer = QTimer(self)
-        self.timer.setInterval(500)
-        self.timer.timeout.connect(self.refresh)
         self.refresh()
 
     def _page(self, title):
@@ -64,13 +61,6 @@ class AiLabPanel(FeaturePanel):
         scroll.setWidget(content)
         self.steps.addTab(scroll, title)
         return content, layout
-
-    @staticmethod
-    def _note(text, parent):
-        label = QLabel(text, parent)
-        label.setObjectName("muted")
-        label.setWordWrap(True)
-        return label
 
     def _button(self, text, action, parent, primary=False):
         button = QPushButton(text, parent)
@@ -94,44 +84,35 @@ class AiLabPanel(FeaturePanel):
 
     def _build_data(self):
         page, layout = self._page("1  Data")
-        layout.addWidget(self._note(
+        layout.addWidget(wrapped_label(
             "Like your CSCI 541 datasets: collect normal examples first. Keep ordinary warm-up and "
             "radio variation in the recordings. At least 150 complete samples are needed; "
-            "five minutes or more gives a more useful first experiment.", page))
-        row = QHBoxLayout()
+            "five minutes or more gives a more useful first experiment.", page, role="muted"))
         self.record_button = self._button("Record normal behavior",
             "_start_recording", page, True)
         self.stop_record_button = self._button("Stop recording",
             "_stop_recording", page)
-        for button in (self.record_button, self.stop_record_button):
-            row.addWidget(button)
-        row.addStretch()
-        layout.addLayout(row)
-        self.data_summary = QLabel(page)
-        self.data_summary.setWordWrap(True)
+        layout.addLayout(button_row(self.record_button, self.stop_record_button))
+        self.data_summary = wrapped_label("", page)
         layout.addWidget(self.data_summary)
         self.recording_list = QListWidget(page)
         self.recording_list.setAccessibleName("Normal telemetry recordings")
         layout.addWidget(self.recording_list, 1)
-        actions = QHBoxLayout()
         self.load_data_button = self._button("Load CSV", "_load_csv", page)
         self.save_data_button = self._button("Export recordings", "_export_recordings", page)
         self.clear_data_button = self._button("Clear selection",
             "_clear_recordings", page)
-        for button in (self.load_data_button, self.save_data_button, self.clear_data_button):
-            actions.addWidget(button)
-        actions.addStretch()
-        layout.addLayout(actions)
-        layout.addWidget(self._note(
+        layout.addLayout(button_row(self.load_data_button, self.save_data_button, self.clear_data_button))
+        layout.addWidget(wrapped_label(
             "Source rows are split 60% training / 20% validation / 20% test before making 30-sample "
             "windows. Standardization uses training data only. Gaps and missing values break a "
-            "window; measurements are never invented.", page))
+            "window; measurements are never invented.", page, role="muted"))
 
     def _build_model(self):
         page, layout = self._page("2  Model")
-        layout.addWidget(self._note(
+        layout.addWidget(wrapped_label(
             "The same Sequential / Dense / compile / summary structure as your class notebooks. "
-            "The model reconstructs its input instead of predicting a class label.", page))
+            "The model reconstructs its input instead of predicting a class label.", page, role="muted"))
         self.model_summary = QPlainTextEdit(page)
         self.model_summary.setReadOnly(True)
         self.model_summary.setMinimumHeight(190)
@@ -148,10 +129,10 @@ class AiLabPanel(FeaturePanel):
         layout.addWidget(self.model_summary, 1)
         self.load_model_button = self._button("Load saved experiment", "_load_model", page)
         layout.addWidget(self.load_model_button)
-        layout.addWidget(self._note(
+        layout.addWidget(wrapped_label(
             "Model input units stay Celsius, volts, and dBm, then are standardized independently. "
             "Temperature visuals use Fahrenheit. Near-constant channels have a scaling floor "
-            "so tiny ADC changes do not overwhelm the other measurements.", page))
+            "so tiny ADC changes do not overwhelm the other measurements.", page, role="muted"))
 
     def _build_training(self):
         page, layout = self._page("3  Train")
@@ -166,53 +147,39 @@ class AiLabPanel(FeaturePanel):
         settings.addRow("Batch size", self.batch_size)
         settings.addRow("Optimizer / learning rate", QLabel("Adam / 0.001", page))
         layout.addLayout(settings)
-        actions = QHBoxLayout()
         self.train_button = self._button("Train and evaluate",
             "_train", page, True)
         self.cancel_button = self._button("Cancel training", "_cancel_training", page)
-        actions.addWidget(self.train_button)
-        actions.addWidget(self.cancel_button)
-        actions.addStretch()
-        layout.addLayout(actions)
-        self.train_readiness = QLabel(page)
-        self.train_readiness.setWordWrap(True)
+        layout.addLayout(button_row(self.train_button, self.cancel_button))
+        self.train_readiness = wrapped_label("", page)
         layout.addWidget(self.train_readiness)
         self.loss_chart = LearningChart(page)
         layout.addWidget(self.loss_chart, 1)
-        layout.addWidget(self._note(
+        layout.addWidget(wrapped_label(
             "history = model.fit(x_train, x_train, validation_data=(x_validation, x_validation), ...)\n"
             "Training runs in a separate process. Evaluation uses the final epoch; the test split "
-            "does not select model weights or the anomaly threshold.", page))
+            "does not select model weights or the anomaly threshold.", page, role="muted"))
 
     def _build_evaluation(self):
         page, layout = self._page("4  Evaluate")
-        self.results = QTableWidget(0, 2, page)
-        self.results.setHorizontalHeaderLabels(("Measure", "Held-out results"))
-        self.results.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.results.verticalHeader().hide()
-        self.results.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.results = read_only_table(("Measure", "Held-out results"), page, stretch_all=True)
         self.results.setMinimumHeight(200)
         layout.addWidget(self.results, 1)
-        self.evaluation_note = QLabel("Train or load an experiment to evaluate it.", page)
-        self.evaluation_note.setWordWrap(True)
+        self.evaluation_note = wrapped_label("Train or load an experiment to evaluate it.", page)
         layout.addWidget(self.evaluation_note)
         self.export_model_button = self._button("Export experiment", "_export_model", page)
         layout.addWidget(self.export_model_button)
-        layout.addWidget(self._note(
+        layout.addWidget(wrapped_label(
             "The threshold is the 99th percentile of validation reconstruction errors. "
             "Normal test windows above it are false alarms. Without labeled abnormal examples, "
-            "these results do not measure anomaly-detection accuracy.", page))
+            "these results do not measure anomaly-detection accuracy.", page, role="muted"))
 
     def _build_live(self):
         page, layout = self._page("5  Live")
-        actions = QHBoxLayout()
         self.start_live_button = self._button("Start live analysis",
             "_start_live", page, True)
         self.stop_live_button = self._button("Stop analysis", "_stop_live", page)
-        actions.addWidget(self.start_live_button)
-        actions.addWidget(self.stop_live_button)
-        actions.addStretch()
-        layout.addLayout(actions)
+        layout.addLayout(button_row(self.start_live_button, self.stop_live_button))
         self.live_label = QLabel("Train or load a model first.", page)
         self.live_label.setStyleSheet("font-size: 15pt; font-weight: 600;")
         self.live_label.setWordWrap(True)
@@ -222,11 +189,9 @@ class AiLabPanel(FeaturePanel):
         self.score_bar.setValue(0)
         self.score_bar.setFormat("No score")
         layout.addWidget(self.score_bar)
-        self.score_label = QLabel(page)
-        self.score_label.setWordWrap(True)
+        self.score_label = wrapped_label("", page)
         layout.addWidget(self.score_label)
-        self.model_quality = QLabel(page)
-        self.model_quality.setWordWrap(True)
+        self.model_quality = wrapped_label("", page)
         layout.addWidget(self.model_quality)
         self.score_chart = LearningChart(page)
         self.channel = QComboBox(page)
@@ -238,10 +203,10 @@ class AiLabPanel(FeaturePanel):
         charts.addWidget(self.score_chart, 1)
         charts.addWidget(self.prediction_chart, 1)
         layout.addLayout(charts)
-        layout.addWidget(self._note(
+        layout.addWidget(wrapped_label(
             "An unusual pattern means unfamiliar compared with training data. It does not identify "
             "a hardware fault. Score/threshold is not a probability. Missing or stale telemetry "
-            "pauses analysis rather than being classified as normal.", page))
+            "pauses analysis rather than being classified as normal.", page, role="muted"))
 
     @Slot(str)
     def _changed(self, device_id):
@@ -255,9 +220,14 @@ class AiLabPanel(FeaturePanel):
         state = self.store.state(self.device_id)
         training = self.store.training_device is not None
         own_training = self.store.training_device == self.device_id
-        active_recording = state.recording is not None
-        complete = sum(r["complete"] for r in state.recordings)
+        complete = sum(recording["complete"] for recording in state.recordings)
         self.status.setText(state.status)
+        self._refresh_recordings(state, complete, own_training)
+        self._refresh_training(state, complete, training, own_training)
+        self._refresh_live(state, training)
+
+    def _refresh_recordings(self, state, complete, own_training):
+        active_recording = state.recording is not None
         self.record_button.setEnabled(state.connected and not active_recording and not own_training)
         self.record_button.setToolTip("" if state.connected else "Connect the board to record real telemetry.")
         self.stop_record_button.setEnabled(active_recording)
@@ -273,10 +243,11 @@ class AiLabPanel(FeaturePanel):
             self.recording_list.clear()
             for path, total, valid in paths:
                 self.recording_list.addItem(f"{Path(path).name} - {valid}/{total} complete samples")
+    def _refresh_training(self, state, complete, training, own_training):
         reason = self.store.dependency_problem()
-        if not reason and complete < 150:
-            reason = f"Need at least 150 complete normal samples; currently {complete}."
-        if active_recording:
+        if not reason and complete < MIN_COMPLETE_SAMPLES:
+            reason = f"Need at least {MIN_COMPLETE_SAMPLES} complete normal samples; currently {complete}."
+        if state.recording is not None:
             reason = "Stop recording before training."
         elif training:
             reason = "An experiment is training. The board controls remain available."
@@ -301,11 +272,12 @@ class AiLabPanel(FeaturePanel):
         if state.report is not self._report:
             self._report = state.report
             self._update_results()
+    def _refresh_live(self, state, training):
         live = self.store.live_device == self.device_id
         self.start_live_button.setEnabled(state.folder is not None and state.connected and not training and not live)
         self.start_live_button.setToolTip("Train/load an experiment and connect this board." if not self.start_live_button.isEnabled() else "")
         self.stop_live_button.setEnabled(live)
-        stale = state.last_received is None or time.monotonic() - state.last_received > 3.5
+        stale = state.last_received is None or time.monotonic() - state.last_received > TELEMETRY_STALE_SECONDS
         prediction = state.prediction
         if not live:
             text = "Train or load a model first." if state.folder is None else "Live analysis stopped."
@@ -313,8 +285,8 @@ class AiLabPanel(FeaturePanel):
             text = "Board disconnected - analysis paused."
         elif stale:
             text = "Telemetry unavailable or stale - analysis paused."
-        elif prediction is None or len(state.rows) < 30:
-            text = f"Collecting a complete window: {len(state.rows)}/30 samples."
+        elif prediction is None or len(state.rows) < WINDOW_SIZE:
+            text = f"Collecting a complete window: {len(state.rows)}/{WINDOW_SIZE} samples."
         else:
             text = "Unusual pattern" if prediction["score"] > state.report["threshold"] else "Familiar pattern"
         self.live_label.setText(text)
@@ -324,7 +296,7 @@ class AiLabPanel(FeaturePanel):
             f"{report['test_flagged_fraction']:.0%} flagged as unusual. "
             "Collect more varied normal recordings if false alarms are high."
             if report and (report["preliminary"] or report["test_flagged_fraction"] > .1) else "")
-        valid = live and state.connected and not stale and prediction is not None and len(state.rows) == 30
+        valid = live and state.connected and not stale and prediction is not None and len(state.rows) == WINDOW_SIZE
         if valid:
             threshold, score = state.report["threshold"], prediction["score"]
             ratio = score / threshold * 100
@@ -366,10 +338,7 @@ class AiLabPanel(FeaturePanel):
             ("Training time", f"{report['training_seconds']:.2f} seconds"),
             ("Trainable parameters", f"{report['parameters']:,}"),
         ]
-        self.results.setRowCount(len(pairs))
-        for row, pair in enumerate(pairs):
-            for column, value in enumerate(pair):
-                self.results.setItem(row, column, QTableWidgetItem(value))
+        fill_table(self.results, pairs)
         self.evaluation_note.setText(
             "Preliminary experiment: fewer than 20 validation/test windows. Record longer, varied "
             "normal sessions before relying on the score."
@@ -448,17 +417,8 @@ class AiLabPanel(FeaturePanel):
             self.store.state(self.device_id).status = "Exported experiment to " + str(destination)
             self.refresh()
 
-    def showEvent(self, event):
-        super().showEvent(event)
-        self.refresh()
-        self.timer.start()
-
-    def hideEvent(self, event):
-        self.timer.stop()
-        super().hideEvent(event)
-
 
 FEATURE = FeatureDefinition(
     "ai_lab", "AI Lab", AiLabPanel,
-    required_capabilities=frozenset({"board.monitor"}), order=18,
+    required_capabilities=frozenset({"board.monitor"}), order=18, available_offline=True,
 )

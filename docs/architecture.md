@@ -49,11 +49,24 @@ updates preserve the scroll position. DeviceStore persists successful
 device identities using QSettings; it stores no active connection state.
 Saved devices start offline. Reconnecting resolves a saved identity through the
 transport's discovery path when the worker has no native discovery object.
-Disconnecting hides live feature tabs and retains Diagnostics and Automated tests results for inspection/export.
+Disconnecting hides live feature tabs. FeatureDefinition.available_offline keeps
+Diagnostics, AI Lab, and Firmware available for compatible boards; project test
+results remain on the independent sidebar page.
 
 ui/theme.py owns the palette and styling. ui/single_instance.py uses a per-user
 process lock and local activation channel before starting the connection worker,
 so a second launch raises the existing window rather than creating another client.
+
+## Shared UI support
+
+ui/widgets.py builds wrapped labels, button rows, read-only tables, and frameless
+scroll containers. ui/firmware_widgets.py adds the shared firmware card and log.
+RefreshingFeaturePanel in ui/feature.py owns the visible-only 500 ms refresh timer
+used by Board Monitor and AI Lab. The waveform keeps its separate 60 FPS scheduler.
+
+ui/processes.py configures Python worker environments and reads JSON event lines.
+Each process has its own byte buffer, preserving UTF-8 split across stdout chunks.
+Feature stores retain their own completion, error, cancellation, and shutdown rules.
 
 ## Global settings and appearance
 
@@ -96,8 +109,7 @@ record and evict old events. Clear affects only the selected device. CSV export
 captures the displayed snapshot before opening the save dialog and reports file
 errors within the panel without clearing history.
 
-Offline workspaces expose only Diagnostics, including for a failed first
-connection. Rebuilding a workspace after reconnect uses the shared store so the
+Diagnostics remains available offline, including for a failed first connection. Rebuilding a workspace after reconnect uses the shared store so the
 earlier connection history remains inspectable. Logs are not saved automatically
 or restored across application restarts.
 
@@ -116,27 +128,19 @@ batch finishes before original settings are read. Other devices retain independe
 locks and sessions. Fresh profile reads pass through the normal revision filtering
 and state routing.
 
-verification/runner.py owns suite tasks on the existing asyncio worker. It saves
+verification/runner.py owns suite tasks on the pytest hardware test's asyncio loop. It saves
 original settings before mutation, checks Stop and six mode/speed combinations, and
 attempts confirmed restoration in its cleanup path. Cancellation wakes capture waits;
 reads/writes and feedback waits are bounded. Cleanup stays bound to the original
 connection object, so reconnect cannot receive a stale restoration.
 
-AppController creates the manager beside DeviceHub. UI disconnect requests cancel
-and await a board's suite before disconnecting; app shutdown awaits all suite cleanup
-before closing the hub. VerificationStore receives immutable updates on the GUI thread,
-retaining the latest run independently of workspace lifetime. LumaSeqControls uses a
-separate lock flag so pending manual dropdown choices are not erased by UI locking.
+The verification engine is used by opt-in pytest hardware tests, outside the
+application's BLE worker. NodeLink has no separate board-timing test UI, GUI
+verification store, or controller suite manager.
 
-features/automated_tests.py is discovered like other features, available on boards
-with LumaSeq state and commands. It displays only the project pytest suite controls;
-there is no separate board timing UI or tolerance setting. The verification backend
-remains available to the opt-in pytest hardware tests. Project test results are
-shared with the sidebar page and retained across workspace recreation. Neither
-results nor logs are persisted automatically across app restarts.
-
-ui/project_test_runner.py owns one QProcess per MainWindow, shared by the global
-Automated tests page and board tabs. The child uses the app's Python environment
+ui/project_test_runner.py owns one QProcess per MainWindow for the sidebar
+Automated tests page. Results survive workspace recreation and remain available
+until the app closes or another run begins. The child uses the app's Python environment
 and repository root, runs pytest offscreen, streams output, and returns a JUnit
 report for the results table and CSV export. Software tests require no board.
 Hardware arguments are only added for an explicit opt-in with a board address;
@@ -167,7 +171,8 @@ FEATURE = FeatureDefinition(
 
 No central import list or window change is required. Empty required capabilities
 make this tab available on every connected board. Set `required_capabilities`
-to restrict it to compatible firmware.
+to restrict it to compatible firmware. Set available_offline=True when retained
+results or tools should stay accessible after disconnect.
 
 A panel receives `on_session(info)` and `on_state(profile_id, state)`.
 Its FeatureContext identifies exactly one board. Control panels use
