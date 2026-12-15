@@ -121,6 +121,21 @@ STYLES = Template("""
         QPushButton#primary { background: $primary; border-color: $primary; color: white; }
         QPushButton#primary:hover { background: $primary_hover; }
         QPushButton#primary:disabled { background: $primary_disabled; border-color: $primary_disabled; color: $primary_disabled_text; }
+        QCheckBox { spacing: 8px; background: transparent; }
+        QCheckBox::indicator {
+            width: 18px; height: 18px;
+            background: $surface; border: 2px solid $muted; border-radius: 4px;
+        }
+        QCheckBox::indicator:hover, QCheckBox:focus::indicator {
+            border-color: $accent;
+        }
+        QCheckBox::indicator:checked {
+            background: $primary; border-color: $accent;
+        }
+        QCheckBox:disabled { color: $disabled_text; }
+        QCheckBox::indicator:disabled {
+            background: $disabled_bg; border-color: $disabled_text;
+        }
         QComboBox {
             background: $surface; border: 1px solid $input_border; border-radius: 9px;
             padding: 9px 12px; min-height: 22px; selection-background-color: $primary;
@@ -240,8 +255,10 @@ def apply_theme(app, mode="light"):
         palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(colors["disabled_text"]))
     app.setPalette(palette)
     arrow = (Path(__file__).parent / "assets" / "chevron-down.svg").as_posix()
+    check = (Path(__file__).parent / "assets" / "checkmark.svg").as_posix()
     app.setStyleSheet(STYLES.substitute(colors) +
-        'QComboBox::down-arrow { image: url("' + arrow + '"); width: 12px; height: 8px; }')
+        'QComboBox::down-arrow { image: url("' + arrow + '"); width: 12px; height: 8px; }' +
+        'QCheckBox::indicator:checked { image: url("' + check + '"); }')
     app.setProperty("nodelinkTheme", mode)
     for window in app.topLevelWidgets():
         if window.property("nodelinkWindow") and window.isVisible():

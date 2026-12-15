@@ -236,3 +236,14 @@ Both pages have a version dropdown populated by **Check for updates**, with sign
 GitHub Release downloads from wags058/lumaseq. Select an earlier version for a
 downgrade; the OTA action changes to **Downgrade firmware**. Logs and advanced J-Link options
 are collapsed. Automated tests are available only from the sidebar.
+
+## Morse code
+
+Firmware 1.0.3 adds the optional **Morse code** feature. NodeLink sends text in
+small chunks with board-reported buffer capacity; messages have no fixed length
+limit. LED0 displays dashes and LED2 displays dots, with adjustable dot duration,
+Send message, Stop, and board-reported progress. Starting Morse pauses the
+sequencer; disconnecting or a sequencer control cancels it.
+
+Update the board firmware and reconnect to discover the new tab. Older firmware
+continues working with its existing tabs. See [Morse protocol and behavior](docs/morse-protocol.md).

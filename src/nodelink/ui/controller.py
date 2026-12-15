@@ -8,6 +8,7 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 from nodelink.core.hub import DeviceHub, HubEvents
 from nodelink.firmware.manager import FirmwareManager
+from nodelink.morse import MorseRunner
 from nodelink.ui.firmware import FirmwareStore
 
 from nodelink.ui.diagnostics import DiagnosticsStore
@@ -15,6 +16,7 @@ from nodelink.ui.diagnostics import DiagnosticsStore
 
 class AppController(QObject):
     firmware_event = Signal(object)
+    morse_progress = Signal(object)
     devices_found = Signal(object)
     session_changed = Signal(object)
     state_changed = Signal(str, str, object)
@@ -76,9 +78,11 @@ class AppController(QObject):
             self._profiles,
             events,
         )
+        self._morse = MorseRunner(self._hub, self.morse_progress.emit)
         self._firmware = FirmwareManager(self._hub, self.firmware_event.emit)
         self._ready.set()
         await self._stop.wait()
+        await self._morse.close()
         await self._firmware.close()
         await self._hub.close()
 
@@ -118,7 +122,13 @@ class AppController(QObject):
         if self.firmware.state(device_id).active:
             self.operation_failed.emit("Finish or cancel the firmware operation before disconnecting.")
             return
-        self._submit(self._hub.disconnect(device_id))
+        self._submit(self._disconnect_device(device_id))
+
+    async def _disconnect_device(self, device_id):
+        # WinRT can retain a physical link after a logical GATT disconnect.
+        # Confirm Morse Stop while the command channel is still available.
+        await self._morse.cancel(device_id)
+        await self._hub.disconnect(device_id)
 
     @Slot(str, str, object)
     def send_command(self, device_id, profile_id, payload):
@@ -128,6 +138,14 @@ class AppController(QObject):
     def send_commands(self, device_id, profile_id, payloads):
         packets = tuple(bytes(payload) for payload in payloads)
         self._submit(self._hub.send_commands(device_id, profile_id, packets))
+
+    @Slot(str, str, int)
+    def start_morse(self, device_id, text, unit_ms):
+        self._submit(self._morse.run(device_id, text, unit_ms))
+
+    @Slot(str)
+    def stop_morse(self, device_id):
+        self._submit(self._morse.cancel(device_id))
 
     def _wired_busy(self):
         if getattr(self, "wired", None) is not None and self.wired.active:
