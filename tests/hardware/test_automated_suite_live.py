@@ -1,12 +1,13 @@
 """Opt-in full suite against one explicitly selected board; no flashing."""
 
 import asyncio
+
 import pytest
 
 from nodelink.app import load_extensions
 from nodelink.core.hub import DeviceHub
 from nodelink.verification.results import SuiteOptions, Verdict
-from nodelink.verification.runner import VerificationManager, REQUIRED_CAPABILITIES
+from nodelink.verification.runner import REQUIRED_CAPABILITIES, VerificationManager
 from tests.fakes import Recording
 
 pytestmark = pytest.mark.hardware
@@ -18,13 +19,20 @@ def test_full_automated_suite_restores_the_selected_board(request):
     async def scenario():
         definitions, profiles, _ = load_extensions()
         recording = Recording()
-        hub = DeviceHub({item.id: item.factory() for item in definitions},
-                        profiles, recording.events())
+        hub = DeviceHub(
+            {item.id: item.factory() for item in definitions}, profiles, recording.events()
+        )
         manager = VerificationManager(hub, lambda update: None)
         try:
             await hub.scan()
-            device = next((item for item in hub.devices.values()
-                           if item.address.casefold() == address.casefold()), None)
+            device = next(
+                (
+                    item
+                    for item in hub.devices.values()
+                    if item.address.casefold() == address.casefold()
+                ),
+                None,
+            )
             assert device is not None, f"Selected board {address} was not discovered."
             await hub.connect(device.id)
             async with asyncio.timeout(30):

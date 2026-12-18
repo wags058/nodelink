@@ -3,7 +3,10 @@
 from nodelink.core.contracts import DeviceProfile
 from nodelink.protocols.lumaseq import SERVICE_UUID
 from nodelink.protocols.lumaseq_timing import (
-    TIMING_UUID, LedTiming, diagnose_timing, newer_timing,
+    TIMING_UUID,
+    LedTiming,
+    diagnose_timing,
+    newer_timing,
 )
 
 PROFILE = DeviceProfile(

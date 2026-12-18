@@ -8,7 +8,7 @@ from nodelink.features._lumaseq_preview_model import PreviewClock
 from nodelink.features._lumaseq_reported_model import ReportedClock
 from nodelink.features._lumaseq_waveform import LumaSeqWaveform
 from nodelink.protocols.lumaseq import SequencerMode, SequencerState
-from nodelink.protocols.lumaseq_timing import LedTiming, TIMING_UUID
+from nodelink.protocols.lumaseq_timing import TIMING_UUID, LedTiming
 from nodelink.ui.controller import AppController
 from nodelink.ui.window import MainWindow
 from tests.fakes import FakeTransport
@@ -69,11 +69,18 @@ def test_legacy_and_timed_boards_keep_independent_sources_and_pending_controls(q
             capabilities = {"lumaseq.state", "lumaseq.commands"}
             if timing:
                 capabilities.add("lumaseq.timing")
-            controller.session_changed.emit(SessionInfo(
-                device, SessionStatus.CONNECTED, frozenset(capabilities), ("lumaseq",),
-            ))
+            controller.session_changed.emit(
+                SessionInfo(
+                    device,
+                    SessionStatus.CONNECTED,
+                    frozenset(capabilities),
+                    ("lumaseq",),
+                )
+            )
             controller.state_changed.emit(
-                device.id, "lumaseq", SequencerState(SequencerMode.CHASE, True, 200, 1),
+                device.id,
+                "lumaseq",
+                SequencerState(SequencerMode.CHASE, True, 200, 1),
             )
         a_panel = window.workspaces[a.id].panels["lumaseq"]
         b_panel = window.workspaces[b.id].panels["lumaseq"]
@@ -111,37 +118,45 @@ def test_real_worker_timing_stream_reaches_waveform_and_diagnostics_without_comm
         controller.scan()
         qt_wait(lambda: window.connections.device_combo.count() == 2)
         controller.connect_device("fake:a")
-        qt_wait(lambda: (
-            "fake:a" in window.workspaces and
-            window.workspaces["fake:a"].panels["lumaseq"].waveform.model.sample is not None
-        ))
+        qt_wait(
+            lambda: (
+                "fake:a" in window.workspaces
+                and window.workspaces["fake:a"].panels["lumaseq"].waveform.model.sample is not None
+            )
+        )
         panel = window.workspaces["fake:a"].panels["lumaseq"]
         window.select_device("fake:a")
         window.tabs.setCurrentIndex(1)
         transport.connections["fake:a"].emit_timing(4, 1600, 8)
         qt_wait(lambda: panel.waveform.model.current_mask == 8)
         assert panel.waveform.model.missing_reports == 2
-        assert any(event.kind == "Warning" and event.profile_id == "lumaseq.timing"
-                   for event in controller.diagnostics.snapshot("fake:a"))
+        assert any(
+            event.kind == "Warning" and event.profile_id == "lumaseq.timing"
+            for event in controller.diagnostics.snapshot("fake:a")
+        )
         transport.connections["fake:a"].notifications[TIMING_UUID](b"bad")
-        qt_wait(lambda: any(event.kind == "Error"
-                           for event in controller.diagnostics.snapshot("fake:a")))
+        qt_wait(
+            lambda: any(
+                event.kind == "Error" for event in controller.diagnostics.snapshot("fake:a")
+            )
+        )
         assert window.sessions["fake:a"].status == SessionStatus.CONNECTED
         assert panel.controls.start_button.isEnabled()
         assert transport.connections["fake:a"].writes == []
         controller.disconnect_device("fake:a")
         qt_wait(lambda: panel.waveform.model.sample is None)
         controller.connect_device("fake:a")
-        qt_wait(lambda: (
-            window.workspaces["fake:a"].panels["lumaseq"] is not panel and
-            window.workspaces["fake:a"].panels["lumaseq"].waveform.model.sample is not None
-        ))
+        qt_wait(
+            lambda: (
+                window.workspaces["fake:a"].panels["lumaseq"] is not panel
+                and window.workspaces["fake:a"].panels["lumaseq"].waveform.model.sample is not None
+            )
+        )
         assert window.workspaces["fake:a"].panels["lumaseq"].waveform.model.sample.sequence == 1
     finally:
         window.close()
         qt_wait(lambda: controller.is_stopped)
         qapp.processEvents()
-
 
 
 def test_scrolling_paces_frames_independently_and_stops_on_stale(qapp):
@@ -155,10 +170,10 @@ def test_scrolling_paces_frames_independently_and_stops_on_stale(qapp):
         assert widget.timer.isActive()
         assert widget.timer.timerType() == Qt.TimerType.PreciseTimer
         deadline = widget._next_frame_at
-        now[0] = .2
+        now[0] = 0.2
         widget.set_timing(LedTiming(2, True, 2, 1200))
         assert widget._next_frame_at == deadline
-        now[0] = .4
+        now[0] = 0.4
         assert widget.model.view_time_ms == pytest.approx(400)
         assert widget.model.snapshot().time_ms == 200
         assert not widget.grab().isNull()

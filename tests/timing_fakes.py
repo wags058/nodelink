@@ -1,6 +1,7 @@
 """Optional timing characteristic on otherwise unchanged simulated boards."""
 
 import struct
+
 from nodelink.protocols.lumaseq_timing import TIMING_UUID
 from tests.fakes import FakeTransport
 

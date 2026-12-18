@@ -17,7 +17,7 @@ pytestmark = pytest.mark.gui
 
 @pytest.fixture
 def project(tmp_path):
-    (tmp_path / "pyproject.toml").write_text('[tool.pytest.ini_options]\n', encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text("[tool.pytest.ini_options]\n", encoding="utf-8")
     for folder in ("unit", "gui", "hardware"):
         (tmp_path / "tests" / folder).mkdir(parents=True)
     (tmp_path / "tests/unit/test_sample.py").write_text(
@@ -25,7 +25,8 @@ def project(tmp_path):
         "def test_pass():\n    assert 2 + 2 == 4\n"
         "def test_fail():\n    assert 1 == 2\n"
         "@pytest.mark.skip(reason='example skip')\n"
-        "def test_skip():\n    pass\n", encoding="utf-8",
+        "def test_skip():\n    pass\n",
+        encoding="utf-8",
     )
     return tmp_path
 
@@ -71,7 +72,8 @@ def test_cancel_process_allows_another_run(qapp, project):
         "    print('STARTED', flush=True)\n"
         "    try:\n"
         "        while True:\n            time.sleep(0.05)\n"
-        "    finally:\n        Path('cleanup.txt').write_text('done')\n", encoding="utf-8",
+        "    finally:\n        Path('cleanup.txt').write_text('done')\n",
+        encoding="utf-8",
     )
     runner = ProjectTestRunner(root=project)
     try:
@@ -134,10 +136,14 @@ def test_global_access_without_a_board_and_hardware_connection_guard(qapp):
         assert panel.run_button.isEnabled()
         assert not controller.calls
         device = FakeTransport().devices[0]
-        controller.session_changed.emit(SessionInfo(
-            device, SessionStatus.CONNECTED, frozenset({"lumaseq.state", "lumaseq.commands"}),
-            ("lumaseq",),
-        ))
+        controller.session_changed.emit(
+            SessionInfo(
+                device,
+                SessionStatus.CONNECTED,
+                frozenset({"lumaseq.state", "lumaseq.commands"}),
+                ("lumaseq",),
+            )
+        )
         assert window.pages.currentWidget() is panel
         panel.mode_combo.setCurrentIndex(panel.mode_combo.findData("hardware"))
         panel.address.setText(device.address)
@@ -169,7 +175,10 @@ def test_xml_reader_keeps_test_details(tmp_path):
     )
     result = read_results(path)[0]
     assert (result.name, result.outcome, result.duration, result.details) == (
-        "suite.test_name", "Failed", "0.25", "expected value",
+        "suite.test_name",
+        "Failed",
+        "0.25",
+        "expected value",
     )
 
 
@@ -179,7 +188,8 @@ def test_window_close_cancels_child_process_before_finishing(qapp, project):
         "import time\n"
         "def test_slow():\n"
         "    print('STARTED', flush=True)\n"
-        "    while True:\n        time.sleep(0.05)\n", encoding="utf-8",
+        "    while True:\n        time.sleep(0.05)\n",
+        encoding="utf-8",
     )
     controller = FakeController()
     window = MainWindow(controller, load_extensions()[2])

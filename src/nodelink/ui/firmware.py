@@ -1,12 +1,16 @@
 """GUI-thread firmware state survives feature-panel recreation on reboot."""
+
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+
 from PySide6.QtCore import QObject, QProcess, QSettings, Signal, Slot
+
 from nodelink.core.contracts import SessionStatus
 from nodelink.firmware.package import load_package
 from nodelink.firmware.wired import locate_nrfutil
 from nodelink.ui.processes import JsonLineReader, configure_python_process
+
 
 @dataclass
 class FirmwareState:
@@ -23,13 +27,17 @@ class FirmwareState:
     log: list = field(default_factory=list)
     package: str = ""
 
+
 class FirmwareStore(QObject):
     changed = Signal(str)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.states = {}
+
     def state(self, device):
         return self.states.setdefault(device, FirmwareState())
+
     def begin(self, device):
         state = self.state(device)
         if state.active:
@@ -40,6 +48,7 @@ class FirmwareStore(QObject):
         state.message = "Starting firmware operation..."
         self.changed.emit(device)
         return True
+
     @Slot(object)
     def record(self, event):
         state = self.state(event["device_id"])
@@ -51,6 +60,7 @@ class FirmwareStore(QObject):
         state.log.append(state.message)
         state.log[:] = state.log[-250:]
         self.changed.emit(event["device_id"])
+
     @Slot(object)
     def on_session(self, info):
         state = self.state(info.device.id)
@@ -58,6 +68,7 @@ class FirmwareStore(QObject):
         if state.connected:
             state.services = info.services
         self.changed.emit(info.device.id)
+
     @Slot(str, str, object)
     def on_state(self, device, profile, value):
         if profile == "firmware.info":
@@ -66,9 +77,11 @@ class FirmwareStore(QObject):
             state.version = value.version
             self.changed.emit(device)
 
+
 class WiredFlasher(QObject):
     changed = Signal()
     finished = Signal()
+
     def __init__(self, parent=None, guard=lambda: ""):
         super().__init__(parent)
         self.guard = guard
@@ -89,6 +102,7 @@ class WiredFlasher(QObject):
         self.process.readyReadStandardError.connect(self._stderr)
         self.process.finished.connect(self._finished)
         self.process.errorOccurred.connect(self._error)
+
     def _start(self, action, arguments):
         if self.active:
             raise ValueError("A wired firmware operation is already running.")
@@ -100,19 +114,28 @@ class WiredFlasher(QObject):
         self.settings.setValue("firmware/nrfutil", self.executable)
         self.action, self.active, self._success = action, True, False
         self._events.reset()
-        self.message = "Scanning connected debug probes..." if action == "list" else "Programming the selected board. Keep USB connected."
+        self.message = (
+            "Scanning connected debug probes..."
+            if action == "list"
+            else "Programming the selected board. Keep USB connected."
+        )
         self.updated_at = time.monotonic()
         self.log.append(self.message)
-        self.process.setArguments(["-m", "nodelink.firmware.wired", action, self.executable, *arguments])
+        self.process.setArguments(
+            ["-m", "nodelink.firmware.wired", action, self.executable, *arguments]
+        )
         self.process.start()
         self.changed.emit()
+
     def scan(self):
         self._start("list", [])
+
     def flash(self, serial):
         if not serial or serial not in {p["serial"] for p in self.probes}:
             raise ValueError("Scan and select a connected debug probe.")
         load_package(self.package)
         self._start("flash", [serial, self.package])
+
     @Slot()
     def _read(self):
         for event in self._events.feed(bytes(self.process.readAllStandardOutput())):
@@ -129,10 +152,12 @@ class WiredFlasher(QObject):
             self.log.append(self.message)
         self.log[:] = self.log[-200:]
         self.changed.emit()
+
     @Slot()
     def _stderr(self):
         value = bytes(self.process.readAllStandardError()).decode("utf-8", "replace")
         self.log.append(value[-3000:])
+
     @Slot(int, QProcess.ExitStatus)
     def _finished(self, code, status):
         self._read()
@@ -142,6 +167,7 @@ class WiredFlasher(QObject):
                 self.message = "Failed: programming/tool process did not complete."
         self.changed.emit()
         self.finished.emit()
+
     @Slot(QProcess.ProcessError)
     def _error(self, error):
         if error == QProcess.ProcessError.FailedToStart:

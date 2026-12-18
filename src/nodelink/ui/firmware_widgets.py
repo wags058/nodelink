@@ -1,10 +1,21 @@
 """Shared card layout and collapsed logs for both firmware screens."""
+
 from pathlib import Path
+
 from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QFrame, QHBoxLayout, QPlainTextEdit, QPushButton,
-    QScrollArea, QToolButton, QVBoxLayout, QWidget,
+    QComboBox,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
 )
+
 
 def firmware_card(parent, *, spacing=18):
     """Install a scrollable, centered firmware card and return its content layout."""
@@ -65,12 +76,15 @@ class FirmwareDetails(QWidget):
         self.export.setEnabled(bool(value))
 
     def _export(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export update log", "firmware-update.txt", "Text (*.txt)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export update log", "firmware-update.txt", "Text (*.txt)"
+        )
         if path:
             try:
                 Path(path).write_text(self.log.toPlainText() + "\n", encoding="utf-8")
             except OSError:
                 self.log.appendPlainText("Couldn't save the log to that location.")
+
 
 def display_version(version):
     return version.removesuffix("+0") if version else "--"
@@ -88,7 +102,9 @@ class FirmwareVersionPicker(QComboBox):
 
     def refresh(self, *, enabled=True):
         state = self.downloads.state(self.key)
-        choices = state.releases or ([state.release] if state.release and state.release.get("asset") else [])
+        choices = state.releases or (
+            [state.release] if state.release and state.release.get("asset") else []
+        )
         versions = [item["version"] for item in choices]
         selected = (state.release or {}).get("version")
         with QSignalBlocker(self):

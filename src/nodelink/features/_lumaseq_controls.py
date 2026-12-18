@@ -2,12 +2,20 @@
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QFrame, QHBoxLayout, QLabel,
-    QPushButton, QVBoxLayout,
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
 )
 
 from nodelink.protocols.lumaseq import (
-    INTERVALS_MS, SequencerMode, encode_interval, encode_mode, encode_running,
+    INTERVALS_MS,
+    SequencerMode,
+    encode_interval,
+    encode_mode,
+    encode_running,
 )
 
 
@@ -93,13 +101,9 @@ class LumaSeqControls(QFrame):
                 self._speed_dirty = self.speed_combo.currentData() != interval
                 self._submitted = None
         if not self._mode_dirty:
-            self.mode_combo.setCurrentIndex(
-                self.mode_combo.findData(int(state.mode))
-            )
+            self.mode_combo.setCurrentIndex(self.mode_combo.findData(int(state.mode)))
         if not self._speed_dirty:
-            self.speed_combo.setCurrentIndex(
-                self.speed_combo.findData(state.interval_ms)
-            )
+            self.speed_combo.setCurrentIndex(self.speed_combo.findData(state.interval_ms))
         self._update_enabled()
 
     def _update_enabled(self):
@@ -111,13 +115,16 @@ class LumaSeqControls(QFrame):
 
     def _mode_selected(self, index):
         if index >= 0 and self._state is not None:
-            self._mode_dirty = (self._submitted is not None
-                                or self.mode_combo.itemData(index) != int(self._state.mode))
+            self._mode_dirty = self._submitted is not None or self.mode_combo.itemData(
+                index
+            ) != int(self._state.mode)
 
     def _speed_selected(self, index):
         if index >= 0 and self._state is not None:
-            self._speed_dirty = (self._submitted is not None
-                                 or self.speed_combo.itemData(index) != self._state.interval_ms)
+            self._speed_dirty = (
+                self._submitted is not None
+                or self.speed_combo.itemData(index) != self._state.interval_ms
+            )
 
     def _start(self):
         if not self._available or self._state is None:
@@ -130,9 +137,13 @@ class LumaSeqControls(QFrame):
         if self._state.fields == (mode, True, interval):
             self._mode_dirty = self._speed_dirty = False
             self._submitted = None
-        self.start_requested.emit((
-            encode_mode(mode), encode_interval(interval), encode_running(True),
-        ))
+        self.start_requested.emit(
+            (
+                encode_mode(mode),
+                encode_interval(interval),
+                encode_running(True),
+            )
+        )
 
     def _send(self, payload):
         if self._available and self._state is not None:

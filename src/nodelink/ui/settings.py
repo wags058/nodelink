@@ -2,9 +2,17 @@
 
 from PySide6.QtCore import QSignalBlocker, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout,
+    QComboBox,
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QVBoxLayout,
     QWidget,
 )
+
 from nodelink.ui.widgets import wrapped_label
 
 
@@ -35,7 +43,9 @@ class SettingsPage(QWidget):
         form.setHorizontalSpacing(28)
         form.addRow("Color mode", self.theme_combo)
         note = wrapped_label(
-            "Changes apply immediately and are saved for your next session.", appearance, role='muted',
+            "Changes apply immediately and are saved for your next session.",
+            appearance,
+            role="muted",
         )
         section.addWidget(heading)
         section.addLayout(form)
@@ -58,13 +68,15 @@ class SettingsPage(QWidget):
             row = QHBoxLayout()
             row.addWidget(source, 1)
             row.addWidget(save)
-            status = wrapped_label("Uses your existing GitHub sign-in.", firmware, role='muted')
+            status = wrapped_label("Uses your existing GitHub sign-in.", firmware, role="muted")
+
             def save_repository():
                 try:
                     releases.set_repository(source.text())
                     status.setText("Update source saved.")
                 except ValueError as exc:
                     status.setText(str(exc))
+
             save.clicked.connect(save_repository)
             section.addWidget(heading)
             section.addLayout(row)

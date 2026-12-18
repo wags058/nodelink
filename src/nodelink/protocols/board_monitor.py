@@ -1,7 +1,7 @@
 """Board-originated monitor samples, with independent validity for each metric."""
 
-from dataclasses import dataclass
 import struct
+from dataclasses import dataclass
 
 from nodelink.protocols.lumaseq import is_newer_revision
 
@@ -37,16 +37,22 @@ class BoardSample:
             raise ValueError("Board supply voltage is outside the telemetry range.")
         if flags & 4 and not -127 <= rssi <= 20:
             raise ValueError("Board RSSI is outside the telemetry range.")
-        return cls(temp / 100 if flags & 1 else None,
-                   mv / 1000 if flags & 2 else None,
-                   rssi if flags & 4 else None, seq, uptime)
+        return cls(
+            temp / 100 if flags & 1 else None,
+            mv / 1000 if flags & 2 else None,
+            rssi if flags & 4 else None,
+            seq,
+            uptime,
+        )
 
     def __str__(self):
         temp = "--" if self.temperature_c is None else f"{self.temperature_c:.2f} C"
         voltage = "--" if self.supply_v is None else f"{self.supply_v:.3f} V"
         rssi = "--" if self.rssi_dbm is None else f"{self.rssi_dbm} dBm"
-        return (f"Chip temperature: {temp} | MCU VDD: {voltage} | Board RX RSSI: {rssi} | "
-                f"Board uptime: {self.uptime_ms} ms | Sequence: {self.sequence}")
+        return (
+            f"Chip temperature: {temp} | MCU VDD: {voltage} | Board RX RSSI: {rssi} | "
+            f"Board uptime: {self.uptime_ms} ms | Sequence: {self.sequence}"
+        )
 
 
 def newer_sample(new, old):

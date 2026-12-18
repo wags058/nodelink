@@ -16,7 +16,7 @@ Service: `8e7b0030-6c3a-4d2f-9b51-2e8f0a6c4d90`; write characteristic `0031`, re
 
 The sole model and export tools live in the sibling `lumaseq/model` directory. Older experimental implementations and models were removed from both working trees. Existing committed playback and other NodeLink features remain available.
 
-`tests/fixtures/morse_receive.npz` contains 360 held-out synthetic examples and expected portable-C predictions. This is a numerical regression fixture, not recorded microphone audio. On it, C/Keras prediction agreement is 99.44%, and both score 87.22% against labels. This does not establish microphone accuracy. The model scored about 54.47% on the original benchmark and 86.82% on the separate timing/noise benchmark; those datasets measure different conditions.
+`lumaseq/tests/fixtures/morse_receive.npz` contains 360 held-out synthetic examples and expected portable-C predictions. This is a numerical regression fixture, not recorded microphone audio. On it, C/Keras prediction agreement is 99.44%, and both score 87.22% against labels. This does not establish microphone accuracy. The model scored about 54.47% on the original benchmark and 86.82% on the separate timing/noise benchmark; those datasets measure different conditions.
 
 Run desktop checks from NodeLink: `.venv\Scripts\python -m pytest -q`.
 
@@ -24,4 +24,4 @@ Run the explicitly selected physical board regression: `.venv\Scripts\python -m 
 
 ## Initial hardware performance
 
-The selected model takes about 1.27 seconds per character on the nRF54LM20B, plus BLE transfer time. Start with short messages at 8 WPM and leave pauses between words. The speed control configures audio framing; it does not guarantee sustained processing at every speed. Faster or long streams can fill the bounded queue and stop capture with a status message. Synthetic 600 Hz PCM spelling SOS passed through the actual desktop audio front end and the board, returning SOS. The Yeti Nano microphone also opened and delivered 23 envelope blocks in a 1.5-second capture check. Room-audio decoding accuracy remains unmeasured.
+The 1.0.4 baseline took about 1.27 seconds per character on the nRF54LM20B, plus BLE transfer time. Start with short messages at 8 WPM and leave pauses between words. The speed control configures audio framing; it does not guarantee sustained processing at every speed. Faster or long streams can fill the bounded queue and stop capture with a status message. Synthetic 600 Hz PCM spelling SOS passed through the actual desktop audio front end and the board, returning SOS. The Yeti Nano microphone also opened and delivered 23 envelope blocks in a 1.5-second capture check. Room-audio decoding accuracy remains unmeasured.

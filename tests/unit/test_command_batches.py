@@ -30,6 +30,7 @@ def test_batch_is_ordered_and_other_boards_are_not_blocked():
                     entered.set()
                     await release.wait()
                 await original_write(channel, payload)
+
             a.write = delayed
             batch = asyncio.create_task(hub.send_commands("fake:a", "lumaseq", PACKETS))
             await entered.wait()
@@ -44,6 +45,7 @@ def test_batch_is_ordered_and_other_boards_are_not_blocked():
         finally:
             release.set()
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -62,12 +64,14 @@ def test_failed_packet_aborts_remaining_batch():
                 a.writes.append((channel, payload))
                 if payload == PACKETS[1]:
                     raise RuntimeError("Rejected interval")
+
             a.write = reject
             with pytest.raises(RuntimeError, match="Rejected interval"):
                 await hub.send_commands("fake:a", "lumaseq", PACKETS)
             assert [payload for channel, payload in a.writes] == list(PACKETS[:2])
         finally:
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -88,6 +92,7 @@ def test_old_batch_cannot_continue_against_reconnected_session():
                 entered.set()
                 await release.wait()
                 old.writes.append((channel, payload))
+
             old.write = delayed
             batch = asyncio.create_task(hub.send_commands("fake:a", "lumaseq", PACKETS))
             await entered.wait()
@@ -106,4 +111,5 @@ def test_old_batch_cannot_continue_against_reconnected_session():
         finally:
             release.set()
             await hub.close()
+
     asyncio.run(scenario())

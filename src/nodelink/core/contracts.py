@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Callable, Protocol
+from typing import Protocol
 
 
 class SessionStatus(str, Enum):
@@ -79,7 +80,4 @@ class DeviceProfile:
         required = {self.state_channel}
         if self.command_channel is not None:
             required.add(self.command_channel)
-        return (
-            self.service in connection.services
-            and required <= connection.channels
-        )
+        return self.service in connection.services and required <= connection.channels

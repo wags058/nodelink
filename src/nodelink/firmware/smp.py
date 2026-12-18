@@ -1,9 +1,13 @@
 """MCUmgr SMP v1 over an existing transport connection."""
+
 import asyncio
 import hashlib
 import struct
+
 import cbor2
+
 from nodelink.firmware.package import SMP_CHANNEL
+
 
 class SmpClient:
     def __init__(self, connection):
@@ -52,7 +56,9 @@ class SmpClient:
         async with self.lock:
             self.sequence = (self.sequence + 1) & 255
             payload = cbor2.dumps(data or {})
-            packet = struct.pack(">BBHHBB", op, 0, len(payload), group, self.sequence, command) + payload
+            packet = (
+                struct.pack(">BBHHBB", op, 0, len(payload), group, self.sequence, command) + payload
+            )
             future = asyncio.get_running_loop().create_future()
             self.pending = (op + 1, group, self.sequence, command, future)
             self.buffer.clear()
@@ -60,15 +66,21 @@ class SmpClient:
                 async with asyncio.timeout(timeout):
                     size = getattr(self.connection, "max_write_size", 20)
                     for offset in range(0, len(packet), size):
-                        write = getattr(self.connection, "write_unacknowledged", self.connection.write)
-                        await write(SMP_CHANNEL, packet[offset:offset + size])
+                        write = getattr(
+                            self.connection, "write_unacknowledged", self.connection.write
+                        )
+                        await write(SMP_CHANNEL, packet[offset : offset + size])
                     while not future.done():
                         if not getattr(self.connection, "is_connected", True):
-                            raise ConnectionError("Board disconnected during the firmware operation. Reconnect or reset before retrying.")
-                        await asyncio.wait((future,), timeout=.25)
+                            raise ConnectionError(
+                                "Board disconnected during the firmware operation. Reconnect or reset before retrying."
+                            )
+                        await asyncio.wait((future,), timeout=0.25)
                     return future.result()
             except TimeoutError as exc:
-                raise RuntimeError(f"No SMP reply for group {group}, command {command}. Check the board connection or reset it before retrying.") from exc
+                raise RuntimeError(
+                    f"No SMP reply for group {group}, command {command}. Check the board connection or reset it before retrying."
+                ) from exc
             finally:
                 self.pending = None
                 if not future.done():
@@ -87,7 +99,7 @@ class SmpClient:
         while offset < len(image):
             if cancelled():
                 raise asyncio.CancelledError()
-            data = {"off": offset, "data": image[offset:offset + 384]}
+            data = {"off": offset, "data": image[offset : offset + 384]}
             if offset == 0:
                 data.update({"len": len(image), "sha": digest, "image": 0, "upgrade": upgrade_only})
             response = await self.request(2, 1, 1, data, timeout=45)

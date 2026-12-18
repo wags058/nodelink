@@ -9,9 +9,8 @@ from PySide6.QtCore import QObject, Signal, Slot
 from nodelink.core.hub import DeviceHub, HubEvents
 from nodelink.firmware.manager import FirmwareManager
 from nodelink.morse import MorseRunner
-from nodelink.ui.firmware import FirmwareStore
-
 from nodelink.ui.diagnostics import DiagnosticsStore
+from nodelink.ui.firmware import FirmwareStore
 
 
 class AppController(QObject):
@@ -41,9 +40,7 @@ class AppController(QObject):
         self._stopped = False
         self._hub = None
         self._loop = None
-        self._thread = threading.Thread(
-            target=self._run, name="NodeLink connections", daemon=True
-        )
+        self._thread = threading.Thread(target=self._run, name="NodeLink connections", daemon=True)
         self._thread.start()
         if not self._ready.wait(5) or self._hub is None:
             raise RuntimeError("Could not start the connection worker.")
@@ -120,7 +117,9 @@ class AppController(QObject):
     @Slot(str)
     def disconnect_device(self, device_id):
         if self.firmware.state(device_id).active:
-            self.operation_failed.emit("Finish or cancel the firmware operation before disconnecting.")
+            self.operation_failed.emit(
+                "Finish or cancel the firmware operation before disconnecting."
+            )
             return
         self._submit(self._disconnect_device(device_id))
 

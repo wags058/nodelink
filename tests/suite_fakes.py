@@ -4,7 +4,10 @@ import asyncio
 import struct
 
 from nodelink.protocols.lumaseq import (
-    COMMAND_UUID, SERVICE_UUID, STATE_UUID, SequencerMode,
+    COMMAND_UUID,
+    SERVICE_UUID,
+    STATE_UUID,
+    SequencerMode,
 )
 from nodelink.protocols.lumaseq_timing import TIMING_UUID
 from tests.fakes import FakeTransport

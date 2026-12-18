@@ -1,4 +1,3 @@
-
 import pytest
 
 from nodelink.app import load_extensions
@@ -27,9 +26,14 @@ def attach(window, controller, device, timing=False):
     caps = {"lumaseq.state", "lumaseq.commands"}
     if timing:
         caps.add("lumaseq.timing")
-    controller.session_changed.emit(SessionInfo(
-        device, SessionStatus.CONNECTED, frozenset(caps), ("lumaseq",),
-    ))
+    controller.session_changed.emit(
+        SessionInfo(
+            device,
+            SessionStatus.CONNECTED,
+            frozenset(caps),
+            ("lumaseq",),
+        )
+    )
     return window.project_tests_page
 
 

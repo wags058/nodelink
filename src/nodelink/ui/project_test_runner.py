@@ -96,8 +96,17 @@ class ProjectTestRunner(QObject):
         self.exit_code = None
         self.active = True
         self.status = "Running " + mode + " tests..."
-        args = ["-m", "nodelink.pytest_worker", str(self._cancel_file), self.MODES[mode], "-v", "--tb=short", "--color=no", "--capture=tee-sys",
-                "--junitxml=" + str(self._report)]
+        args = [
+            "-m",
+            "nodelink.pytest_worker",
+            str(self._cancel_file),
+            self.MODES[mode],
+            "-v",
+            "--tb=short",
+            "--color=no",
+            "--capture=tee-sys",
+            "--junitxml=" + str(self._report),
+        ]
         if mode == "hardware" or (mode == "all" and include_hardware):
             args.extend(["--run-hardware", "--device", address.strip()])
         configure_python_process(
@@ -119,8 +128,11 @@ class ProjectTestRunner(QObject):
     def cancel(self):
         if self.active and not self.cancelled:
             self.cancelled = True
-            self.status = ("Cancelling tests; allowing board cleanup to finish..." if self._hardware
-                           else "Cancelling tests...")
+            self.status = (
+                "Cancelling tests; allowing board cleanup to finish..."
+                if self._hardware
+                else "Cancelling tests..."
+            )
             self.changed.emit()
             self._cancel_file.touch()
             self.kill_timer.start(30000 if self._hardware else 3000)
@@ -142,12 +154,18 @@ class ProjectTestRunner(QObject):
                 self.results = read_results(self._report)
             except (OSError, ET.ParseError) as exc:
                 report_error = " Could not read results: " + str(exc)
-        counts = {key: sum(item.outcome == key for item in self.results)
-                  for key in ("Passed", "Failed", "Error", "Skipped")}
-        summary = (f"{counts['Passed']} passed, {counts['Failed']} failed, "
-                   f"{counts['Error']} errors, {counts['Skipped']} skipped")
+        counts = {
+            key: sum(item.outcome == key for item in self.results)
+            for key in ("Passed", "Failed", "Error", "Skipped")
+        }
+        summary = (
+            f"{counts['Passed']} passed, {counts['Failed']} failed, "
+            f"{counts['Error']} errors, {counts['Skipped']} skipped"
+        )
         if self.cancelled:
-            self.status = "Cancelled. " + (summary if self.results else "See output for partial progress.")
+            self.status = "Cancelled. " + (
+                summary if self.results else "See output for partial progress."
+            )
         elif exit_status == QProcess.ExitStatus.CrashExit:
             self.status = "Test process stopped unexpectedly. See output for details."
         elif exit_code == 0 and self.results and not report_error:
@@ -169,7 +187,17 @@ class ProjectTestRunner(QObject):
     def export_csv(self, path):
         with open(path, "w", encoding="utf-8-sig", newline="") as stream:
             writer = csv.writer(stream)
-            writer.writerow(("test", "result", "duration_seconds", "details", "run_status", "exit_code"))
+            writer.writerow(
+                ("test", "result", "duration_seconds", "details", "run_status", "exit_code")
+            )
             for item in self.results:
-                writer.writerow((item.name, item.outcome, item.duration, item.details,
-                                 self.status, self.exit_code))
+                writer.writerow(
+                    (
+                        item.name,
+                        item.outcome,
+                        item.duration,
+                        item.details,
+                        self.status,
+                        self.exit_code,
+                    )
+                )

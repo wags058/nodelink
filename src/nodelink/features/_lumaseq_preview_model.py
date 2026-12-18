@@ -49,8 +49,11 @@ class PreviewFrame:
         result = []
         cutoff = self.time_ms - HISTORY_WINDOW_MS
         for index, point in enumerate(self.transitions):
-            end = (self.transitions[index + 1].time_ms
-                   if index + 1 < len(self.transitions) else self.time_ms)
+            end = (
+                self.transitions[index + 1].time_ms
+                if index + 1 < len(self.transitions)
+                else self.time_ms
+            )
             end = min(end, self.time_ms)
             start = max(point.time_ms, cutoff)
             if end > start and point.mask is not None:
@@ -140,8 +143,12 @@ class PreviewClock:
     def snapshot(self):
         self._advance()
         return PreviewFrame(
-            self._time, self._elapsed, self.state, self._mask(),
-            tuple(self._transitions), tuple(self._markers),
+            self._time,
+            self._elapsed,
+            self.state,
+            self._mask(),
+            tuple(self._transitions),
+            tuple(self._markers),
         )
 
     def observe(self, state):

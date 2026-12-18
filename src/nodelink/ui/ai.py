@@ -9,18 +9,24 @@ import tempfile
 import time
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
 from PySide6.QtCore import QObject, QProcess, QStandardPaths, Signal, Slot
 
 from nodelink.ai.data import (
-    COLUMNS, MIN_COMPLETE_SAMPLES, WINDOW_SIZE, contiguous, load_recording, sample_row, write_row,
+    COLUMNS,
+    MIN_COMPLETE_SAMPLES,
+    WINDOW_SIZE,
+    contiguous,
+    load_recording,
+    sample_row,
+    write_row,
 )
 from nodelink.ai.model import read_experiment
 from nodelink.core.contracts import SessionStatus
-from nodelink.protocols.board_monitor import BoardSample, TELEMETRY_STALE_SECONDS
+from nodelink.protocols.board_monitor import TELEMETRY_STALE_SECONDS, BoardSample
 from nodelink.ui.processes import JsonLineReader, configure_python_process
 
 
@@ -45,9 +51,16 @@ class AiStore(QObject):
 
     def __init__(self, parent=None, *, root=None):
         super().__init__(parent)
-        self.root = Path(root) if root else Path(
-            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
-        ) / "ai"
+        self.root = (
+            Path(root)
+            if root
+            else Path(
+                QStandardPaths.writableLocation(
+                    QStandardPaths.StandardLocation.AppLocalDataLocation
+                )
+            )
+            / "ai"
+        )
         self.states = {}
         self.training_device = None
         self.live_device = None
@@ -103,11 +116,15 @@ class AiStore(QObject):
                     if first.device_id != device_id or first.recording_id in identities:
                         raise ValueError("Wrong or duplicate recording.")
                     identities.add(first.recording_id)
-                    state.recordings.append({
-                        "path": str(Path(filename).resolve()), "id": first.recording_id,
-                        "count": len(rows), "complete": sum(row.complete for row in rows),
-                        "duration_ms": rows[-1].uptime_ms - first.uptime_ms,
-                    })
+                    state.recordings.append(
+                        {
+                            "path": str(Path(filename).resolve()),
+                            "id": first.recording_id,
+                            "count": len(rows),
+                            "complete": sum(row.complete for row in rows),
+                            "duration_ms": rows[-1].uptime_ms - first.uptime_ms,
+                        }
+                    )
                 except (OSError, ValueError):
                     skipped = True
             if saved.get("folder"):
@@ -119,20 +136,30 @@ class AiStore(QObject):
                     state.history = report["history"]
                 except (OSError, ValueError, TypeError):
                     skipped = True
-            state.status = ("Saved experiment restored." if state.folder else
-                            "Saved recordings restored." if state.recordings else "Ready to record normal behavior.")
+            state.status = (
+                "Saved experiment restored."
+                if state.folder
+                else "Saved recordings restored."
+                if state.recordings
+                else "Ready to record normal behavior."
+            )
             if skipped:
                 state.status += " Some saved files were unavailable; load them again if needed."
         except (OSError, ValueError, TypeError):
-            state.status = "Saved selection could not be restored. Load your recordings or experiment."
+            state.status = (
+                "Saved selection could not be restored. Load your recordings or experiment."
+            )
 
     def _persist_workspace(self, device_id):
         state = self.states[device_id]
         path = self._workspace_path(device_id)
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            saved = {"version": 1, "recordings": [r["path"] for r in state.recordings],
-                     "folder": str(state.folder) if state.folder else None}
+            saved = {
+                "version": 1,
+                "recordings": [r["path"] for r in state.recordings],
+                "folder": str(state.folder) if state.folder else None,
+            }
             temporary = path.with_suffix(".json.part")
             temporary.write_text(json.dumps(saved, indent=2), encoding="utf-8")
             temporary.replace(path)
@@ -141,15 +168,21 @@ class AiStore(QObject):
 
     @staticmethod
     def dependency_problem():
-        if any(importlib.util.find_spec(name) is None for name in ("tensorflow", "numpy", "matplotlib")):
+        if any(
+            importlib.util.find_spec(name) is None for name in ("tensorflow", "numpy", "matplotlib")
+        ):
             return "AI packages are missing. Run 'uv sync --extra ai' in the NodeLink repository."
         return ""
 
     def _process(self):
         process = QProcess(self)
-        configure_python_process(process, environment={
-            "TF_CPP_MIN_LOG_LEVEL": "2", "CUDA_VISIBLE_DEVICES": "-1",
-        })
+        configure_python_process(
+            process,
+            environment={
+                "TF_CPP_MIN_LOG_LEVEL": "2",
+                "CUDA_VISIBLE_DEVICES": "-1",
+            },
+        )
         return process
 
     @Slot(object)
@@ -167,7 +200,11 @@ class AiStore(QObject):
     @Slot(str, str, object)
     def on_state(self, device_id, profile_id, sample):
         state = self.state(device_id)
-        if profile_id != "board.monitor" or not isinstance(sample, BoardSample) or not state.connected:
+        if (
+            profile_id != "board.monitor"
+            or not isinstance(sample, BoardSample)
+            or not state.connected
+        ):
             return
         row = sample_row("live", device_id, sample)
         if state.rows:
@@ -214,12 +251,20 @@ class AiStore(QObject):
         folder = self.root / "recordings"
         folder.mkdir(parents=True, exist_ok=True)
         identity = uuid4().hex
-        path = folder / (datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-") + identity[:8] + ".csv")
+        path = folder / (datetime.now(UTC).strftime("%Y%m%d-%H%M%S-") + identity[:8] + ".csv")
         stream = path.with_suffix(".csv.part").open("w", encoding="utf-8", newline="")
         writer = csv.writer(stream)
         writer.writerow(COLUMNS)
-        state.recording = {"id": identity, "path": path, "stream": stream, "writer": writer,
-                           "count": 0, "complete": 0, "first_uptime_ms": None, "last_uptime_ms": None}
+        state.recording = {
+            "id": identity,
+            "path": path,
+            "stream": stream,
+            "writer": writer,
+            "count": 0,
+            "complete": 0,
+            "first_uptime_ms": None,
+            "last_uptime_ms": None,
+        }
         state.status = "Recording normal behavior. Stop recording before training."
         self.changed.emit(device_id)
 
@@ -238,9 +283,15 @@ class AiStore(QObject):
         partial = record["path"].with_suffix(".csv.part")
         if record["count"]:
             partial.replace(record["path"])
-            state.recordings.append({"path": str(record["path"]), "id": record["id"],
-                                     "count": record["count"], "complete": record["complete"],
-                                     "duration_ms": record["last_uptime_ms"] - record["first_uptime_ms"]})
+            state.recordings.append(
+                {
+                    "path": str(record["path"]),
+                    "id": record["id"],
+                    "count": record["count"],
+                    "complete": record["complete"],
+                    "duration_ms": record["last_uptime_ms"] - record["first_uptime_ms"],
+                }
+            )
             state.status = f"Saved {record['count']} samples ({record['complete']} complete)."
         else:
             partial.unlink(missing_ok=True)
@@ -258,9 +309,15 @@ class AiStore(QObject):
             if rows[0].recording_id in identities:
                 raise ValueError("That recording is already selected.")
             identities.add(rows[0].recording_id)
-            pending.append({"path": str(Path(path).resolve()), "id": rows[0].recording_id,
-                            "count": len(rows), "complete": sum(row.complete for row in rows),
-                            "duration_ms": rows[-1].uptime_ms - rows[0].uptime_ms})
+            pending.append(
+                {
+                    "path": str(Path(path).resolve()),
+                    "id": rows[0].recording_id,
+                    "count": len(rows),
+                    "complete": sum(row.complete for row in rows),
+                    "duration_ms": rows[-1].uptime_ms - rows[0].uptime_ms,
+                }
+            )
         state.recordings.extend(pending)
         state.status = f"Loaded {len(pending)} normal recording(s)."
         self._persist_workspace(device_id)
@@ -284,15 +341,25 @@ class AiStore(QObject):
         if state.recording is not None:
             raise ValueError("Stop recording before training.")
         if sum(r["complete"] for r in state.recordings) < MIN_COMPLETE_SAMPLES:
-            raise ValueError(f"Record or load at least {MIN_COMPLETE_SAMPLES} complete normal samples.")
+            raise ValueError(
+                f"Record or load at least {MIN_COMPLETE_SAMPLES} complete normal samples."
+            )
         if not 1 <= epochs <= 500 or not 1 <= batch_size <= 256:
             raise ValueError("Training settings are out of range.")
         self.stop_live()
         models = self.root / "models"
         models.mkdir(parents=True, exist_ok=True)
-        output = Path(tempfile.mkdtemp(prefix=datetime.now().strftime("experiment-%Y%m%d-%H%M%S-"), dir=models))
-        spec = {"paths": [r["path"] for r in state.recordings], "output": str(output),
-                "epochs": epochs, "batch_size": batch_size}
+        output = Path(
+            tempfile.mkdtemp(
+                prefix=datetime.now().strftime("experiment-%Y%m%d-%H%M%S-"), dir=models
+            )
+        )
+        spec = {
+            "paths": [r["path"] for r in state.recordings],
+            "output": str(output),
+            "epochs": epochs,
+            "batch_size": batch_size,
+        }
         manifest = output / "training-request.json"
         manifest.write_text(json.dumps(spec), encoding="utf-8")
         state.history = {"loss": [], "val_loss": []}
@@ -368,7 +435,10 @@ class AiStore(QObject):
         state = self.state(self.live_device)
         if not state.connected or len(state.rows) != WINDOW_SIZE:
             return
-        if state.last_received is None or time.monotonic() - state.last_received > TELEMETRY_STALE_SECONDS:
+        if (
+            state.last_received is None
+            or time.monotonic() - state.last_received > TELEMETRY_STALE_SECONDS
+        ):
             return
         sequence = state.rows[-1].sequence
         request = {"sequence": sequence, "values": [row.values for row in state.rows]}
@@ -405,12 +475,17 @@ class AiStore(QObject):
             state = self.state(device_id)
             if event.get("event") == "ready":
                 self.live_ready = True
-                state.status = f"Model ready. Waiting for {WINDOW_SIZE} consecutive complete samples."
+                state.status = (
+                    f"Model ready. Waiting for {WINDOW_SIZE} consecutive complete samples."
+                )
                 self._request_live()
             elif event.get("event") == "prediction":
                 self.inflight = None
-                if (state.connected and len(state.rows) == WINDOW_SIZE
-                        and event["sequence"] == state.rows[-1].sequence):
+                if (
+                    state.connected
+                    and len(state.rows) == WINDOW_SIZE
+                    and event["sequence"] == state.rows[-1].sequence
+                ):
                     state.prediction = event
                     state.scores.append((state.rows[-1].uptime_ms, event["score"]))
                     state.status = "Live analysis running."

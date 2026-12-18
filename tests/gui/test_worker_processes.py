@@ -8,12 +8,15 @@ from nodelink.ui import processes
 pytestmark = pytest.mark.gui
 
 
-@pytest.mark.parametrize("name, expected", [
-    ("pythonw.exe", "python.exe"),
-    ("PYTHONW.EXE", "python.exe"),
-    ("python.exe", "python.exe"),
-    ("python3", "python3"),
-])
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("pythonw.exe", "python.exe"),
+        ("PYTHONW.EXE", "python.exe"),
+        ("python.exe", "python.exe"),
+        ("python3", "python3"),
+    ],
+)
 def test_worker_interpreter_supports_gui_launches(qapp, monkeypatch, tmp_path, name, expected):
     monkeypatch.setattr(processes, "sys", SimpleNamespace(executable=str(tmp_path / name)))
     process = QProcess()
@@ -44,13 +47,17 @@ def test_python_worker_environment_and_json_output(qapp, monkeypatch):
         assert process.waitForFinished(10000), process.errorString()
         assert process.exitCode() == 0
         events = processes.JsonLineReader().feed(bytes(process.readAllStandardOutput()))
-        assert events == [{
-            "message": "Board café — ready ✓",
-            "values": {
-                "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8",
-                "NODELINK_WORKER_SETTING": "child", "NODELINK_REMOVED_SETTING": None,
-            },
-        }]
+        assert events == [
+            {
+                "message": "Board café — ready ✓",
+                "values": {
+                    "PYTHONUNBUFFERED": "1",
+                    "PYTHONIOENCODING": "utf-8",
+                    "NODELINK_WORKER_SETTING": "child",
+                    "NODELINK_REMOVED_SETTING": None,
+                },
+            }
+        ]
         assert b"separate diagnostic" in bytes(process.readAllStandardError())
     finally:
         if process.state() != QProcess.ProcessState.NotRunning:

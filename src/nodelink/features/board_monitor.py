@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from nodelink.core.contracts import SessionStatus
 from nodelink.features._monitor_visuals import MetricCard
-from nodelink.protocols.board_monitor import BoardSample, TELEMETRY_STALE_SECONDS, newer_sample
+from nodelink.protocols.board_monitor import TELEMETRY_STALE_SECONDS, BoardSample, newer_sample
 from nodelink.ui.feature import FeatureDefinition, RefreshingFeaturePanel
 from nodelink.ui.widgets import scroll_content, wrapped_label
 
@@ -27,19 +27,33 @@ class BoardMonitorPanel(RefreshingFeaturePanel):
         title = QLabel("Board monitor", content)
         title.setObjectName("featureTitle")
         description = wrapped_label(
-            "Live readings measured by the board and sent over Bluetooth.", content, role='muted',
+            "Live readings measured by the board and sent over Bluetooth.",
+            content,
+            role="muted",
         )
-        self.temperature = MetricCard("Temperature", "Inside the MCU", "temperature",
-                                      "#f5a65b", "°F", 2, 3.6, content)
-        self.voltage = MetricCard("Supply voltage", "MCU VDD · not USB voltage", "voltage",
-                                  "#36c7af", "V", 3, 0.05, content)
-        self.rssi = MetricCard("Radio link", "Signal received by the board", "rssi",
-                               "#6aaaf0", "dBm", 0, 8, content)
-        self.status = wrapped_label("Waiting for device telemetry", content, role='muted')
-        note = wrapped_label("Samples arrive about once per second. Temperature is the chip temperature; "
+        self.temperature = MetricCard(
+            "Temperature", "Inside the MCU", "temperature", "#f5a65b", "°F", 2, 3.6, content
+        )
+        self.voltage = MetricCard(
+            "Supply voltage",
+            "MCU VDD · not USB voltage",
+            "voltage",
+            "#36c7af",
+            "V",
+            3,
+            0.05,
+            content,
+        )
+        self.rssi = MetricCard(
+            "Radio link", "Signal received by the board", "rssi", "#6aaaf0", "dBm", 0, 8, content
+        )
+        self.status = wrapped_label("Waiting for device telemetry", content, role="muted")
+        note = wrapped_label(
+            "Samples arrive about once per second. Temperature is the chip temperature; "
             "RSSI describes the board's received signal, not a distance measurement.",
             content,
-            role='muted')
+            role="muted",
+        )
         cards = QHBoxLayout()
         cards.setSpacing(12)
         for card in (self.temperature, self.voltage, self.rssi):
@@ -65,14 +79,20 @@ class BoardMonitorPanel(RefreshingFeaturePanel):
         self.refresh()
 
     def on_state(self, profile_id, state):
-        if profile_id != "board.monitor" or not isinstance(state, BoardSample) or not self.connected:
+        if (
+            profile_id != "board.monitor"
+            or not isinstance(state, BoardSample)
+            or not self.connected
+        ):
             return
         if self.latest is not None and not newer_sample(state, self.latest):
             return
         self.latest = state
         self.received_at = time.monotonic()
-        for card, value in zip((self.temperature, self.voltage, self.rssi),
-                               (_fahrenheit(state.temperature_c), state.supply_v, state.rssi_dbm)):
+        for card, value in zip(
+            (self.temperature, self.voltage, self.rssi),
+            (_fahrenheit(state.temperature_c), state.supply_v, state.rssi_dbm),
+        ):
             card.accept(state.uptime_ms, value)
         self.refresh()
 
@@ -89,7 +109,11 @@ class BoardMonitorPanel(RefreshingFeaturePanel):
         self.temperature.display(_fahrenheit(self.latest.temperature_c), live, label)
         self.voltage.display(self.latest.supply_v, live, label)
         rssi = self.latest.rssi_dbm
-        quality = ("Strong" if rssi >= -60 else "Fair" if rssi >= -80 else "Weak") if rssi is not None else ""
+        quality = (
+            ("Strong" if rssi >= -60 else "Fair" if rssi >= -80 else "Weak")
+            if rssi is not None
+            else ""
+        )
         self.rssi.display(rssi, live, f"Live · {quality}" if live else "Stale")
         self.status.setText(
             f"{label} · Last received {age:.1f}s ago · Board uptime {self.latest.uptime_ms / 1000:,.1f}s"
@@ -98,6 +122,9 @@ class BoardMonitorPanel(RefreshingFeaturePanel):
 
 
 FEATURE = FeatureDefinition(
-    "board_monitor", "Board monitor", BoardMonitorPanel,
-    required_capabilities=frozenset({"board.monitor"}), order=15,
+    "board_monitor",
+    "Board monitor",
+    BoardMonitorPanel,
+    required_capabilities=frozenset({"board.monitor"}),
+    order=15,
 )

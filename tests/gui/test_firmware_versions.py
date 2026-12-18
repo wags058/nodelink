@@ -40,10 +40,12 @@ def test_ota_dropdown_routes_downgrade_and_upgrade(qapp, monkeypatch):
         assert panel.update.text() == "Downgrade firmware"
         calls = []
         controller.update_firmware = lambda *args: calls.append(args)
+
         def download(key):
             assert state.release["version"] == "1.0.1+0"
             window.releases.downloaded.emit(key, "older-verified.nlfw")
             return True
+
         monkeypatch.setattr(window.releases, "download", download)
         QTest.mouseClick(panel.update, Qt.MouseButton.LeftButton)
         assert calls == [(device.id, "older-verified.nlfw")]
@@ -71,11 +73,15 @@ def test_wired_dropdown_downloads_the_selected_older_version(qapp, monkeypatch):
         page.versions.setCurrentIndex(page.versions.findData("1.0.1+0"))
         assert page.program.isEnabled()
         calls = []
-        monkeypatch.setattr(window.wired, "flash", lambda serial: calls.append((serial, window.wired.package)))
+        monkeypatch.setattr(
+            window.wired, "flash", lambda serial: calls.append((serial, window.wired.package))
+        )
+
         def download(key):
             assert state.release["version"] == "1.0.1+0"
             window.releases.downloaded.emit(key, "older-verified.nlfw")
             return True
+
         monkeypatch.setattr(window.releases, "download", download)
         QTest.mouseClick(page.program, Qt.MouseButton.LeftButton)
         assert calls == [("123", "older-verified.nlfw")]
@@ -106,7 +112,7 @@ def test_ota_selection_change_after_download_cannot_install_another_version(qapp
     window = MainWindow(controller, load_extensions()[2])
     try:
         device, panel = board(window, controller)
-        state = catalog(window.releases, device.id)
+        catalog(window.releases, device.id)
         panel.pending_update = True
         panel.pending_version = "1.0.1+0"
         calls = []

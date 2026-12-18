@@ -12,3 +12,5 @@ artifacts/
 /data/ai_recordings/
 
 /experiments/output/
+
+.ruff_cache/

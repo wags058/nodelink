@@ -1,15 +1,31 @@
 """Simple J-Link provisioning with advanced tools kept out of the main flow."""
+
 from PySide6.QtCore import Slot
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QHBoxLayout, QLabel,
-    QLineEdit, QPushButton, QToolButton, QVBoxLayout, QWidget,
+    QComboBox,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
 )
+
 from nodelink.firmware.package import load_package
-from nodelink.ui.firmware_widgets import FirmwareDetails, FirmwareVersionPicker, display_version, firmware_card
+from nodelink.ui.firmware_widgets import (
+    FirmwareDetails,
+    FirmwareVersionPicker,
+    display_version,
+    firmware_card,
+)
 from nodelink.ui.widgets import wrapped_label
+
 
 class FirmwareToolsPage(QWidget):
     KEY = "jlink"
+
     def __init__(self, runner, releases, parent=None):
         super().__init__(parent)
         self.runner, self.releases = runner, releases
@@ -36,7 +52,7 @@ class FirmwareToolsPage(QWidget):
         actions = QHBoxLayout()
         actions.addWidget(self.check)
         actions.addWidget(self.program)
-        self.status = wrapped_label("", card, role='muted')
+        self.status = wrapped_label("", card, role="muted")
         self.advanced_toggle = QToolButton(card)
         self.advanced_toggle.setText("Advanced")
         self.advanced_toggle.setCheckable(True)
@@ -81,20 +97,26 @@ class FirmwareToolsPage(QWidget):
         runner = self.runner
         remote = self.releases.state(self.KEY)
         selected = self.probes.currentData()
-        if [self.probes.itemData(i) for i in range(self.probes.count())] != [p["serial"] for p in runner.probes]:
+        if [self.probes.itemData(i) for i in range(self.probes.count())] != [
+            p["serial"] for p in runner.probes
+        ]:
             self.probes.blockSignals(True)
             self.probes.clear()
             for probe in runner.probes:
                 name = "nRF54LM20 DK" if probe["board"] == "PCA10184" else probe["board"]
                 self.probes.addItem(f"{name}  |  {probe['serial']}", probe["serial"])
             index = self.probes.findData(selected)
-            self.probes.setCurrentIndex(index if index >= 0 else (0 if self.probes.count() == 1 else -1))
+            self.probes.setCurrentIndex(
+                index if index >= 0 else (0 if self.probes.count() == 1 else -1)
+            )
             self.probes.blockSignals(False)
         busy = runner.active or remote.active
         release = remote.release or {}
         ready = bool((runner.package and self.local_version) or release.get("asset"))
         problem = runner.guard()
-        self.program.setEnabled(not busy and ready and bool(self.probes.currentData()) and not problem)
+        self.program.setEnabled(
+            not busy and ready and bool(self.probes.currentData()) and not problem
+        )
         self.program.setToolTip(problem)
         for item in (self.scan, self.check, self.choose, self.browse, self.probes):
             item.setEnabled(not busy)
@@ -105,7 +127,11 @@ class FirmwareToolsPage(QWidget):
             self.package.setText("Local firmware  " + display_version(self.local_version))
         else:
             self.package.setText("Firmware version")
-        message = runner.message if runner.active or runner.updated_at > remote.updated_at else remote.message
+        message = (
+            runner.message
+            if runner.active or runner.updated_at > remote.updated_at
+            else remote.message
+        )
         self.status.setText(problem if problem and ready and not busy else message)
         self.details.set_lines(remote.log + runner.log)
 
@@ -143,17 +169,23 @@ class FirmwareToolsPage(QWidget):
         self._act(lambda: self.runner.flash(serial))
 
     def _tool(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Locate Nordic nrfutil", "", "Executable (*.exe);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Locate Nordic nrfutil", "", "Executable (*.exe);;All files (*)"
+        )
         if path:
             self.runner.executable = path
             self.refresh()
 
     def _choose(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Choose local firmware", "", "NodeLink firmware (*.nlfw)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose local firmware", "", "NodeLink firmware (*.nlfw)"
+        )
         if path:
+
             def select():
                 package = load_package(path)
                 self.runner.package = str(package.path)
                 self.local_version = package.info.version
                 self.refresh()
+
             self._act(select)

@@ -1,7 +1,7 @@
 """Optional device telemetry; sensor failures never disable manual board controls."""
 
 from nodelink.core.contracts import DeviceProfile
-from nodelink.protocols.board_monitor import SERVICE_UUID, MONITOR_UUID, BoardSample, newer_sample
+from nodelink.protocols.board_monitor import MONITOR_UUID, SERVICE_UUID, BoardSample, newer_sample
 
 PROFILE = DeviceProfile(
     id="board.monitor",

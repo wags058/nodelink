@@ -67,12 +67,9 @@ class FakeTransport:
             raise RuntimeError("Client construction failed")
         self.created += 1
         payload = struct.pack(
-            "<BBHI", 0 if device.id == "fake:a" else 1,
-            1, 200 if device.id == "fake:a" else 500, 10
+            "<BBHI", 0 if device.id == "fake:a" else 1, 1, 200 if device.id == "fake:a" else 500, 10
         )
-        connection = FakeConnection(
-            callback, b"bad" if self.bad_packet else payload, self.gate
-        )
+        connection = FakeConnection(callback, b"bad" if self.bad_packet else payload, self.gate)
         if self.generic:
             connection.services = frozenset()
             connection.channels = frozenset()

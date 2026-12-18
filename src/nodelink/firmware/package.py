@@ -1,4 +1,5 @@
 """Validate a bounded NodeLink package before touching a board."""
+
 import hashlib
 import json
 import re
@@ -14,6 +15,7 @@ SMP_CHANNEL = "da2e7828-fbce-4e01-ae9e-261174997c48"
 TARGET = "nrf54lm20dk/nrf54lm20b/cpuapp"
 MAX_SIZE = 8 * 1024 * 1024
 
+
 def version_tuple(value):
     match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:\+(\d+))?", value)
     if not match:
@@ -23,15 +25,19 @@ def version_tuple(value):
         raise ValueError("Firmware version is outside MCUboot limits.")
     return result
 
+
 @dataclass(frozen=True)
 class Image:
     version: str
     hash: bytes
 
+
 def parse_image(data):
     if not 32 <= len(data) <= MAX_SIZE:
         raise ValueError("Invalid MCUboot image size.")
-    magic, load, header, protected, size, flags, major, minor, patch, build, pad = struct.unpack_from("<IIHHIIBBHII", data)
+    magic, load, header, protected, size, flags, major, minor, patch, build, pad = (
+        struct.unpack_from("<IIHHIIBBHII", data)
+    )
     end = header + size + protected
     if magic != 0x96F3B83D or header < 32 or end + 4 > len(data):
         raise ValueError("Select a signed MCUboot application image.")
@@ -48,15 +54,21 @@ def parse_image(data):
         offset += 4
         if offset + length > end + tlv_size:
             raise ValueError("Truncated MCUboot signature.")
-        value = data[offset:offset + length]
+        value = data[offset : offset + length]
         if kind == 0x10:
             digest = value
         if kind == 0x22 and 64 <= length <= 80:
             signature = True
         offset += length
-    if digest is None or len(digest) != 32 or digest != hashlib.sha256(data[:end]).digest() or not signature:
+    if (
+        digest is None
+        or len(digest) != 32
+        or digest != hashlib.sha256(data[:end]).digest()
+        or not signature
+    ):
         raise ValueError("Image must have a valid SHA-256 digest and ECDSA signature metadata.")
     return Image(f"{major}.{minor}.{patch}+{build}", digest)
+
 
 @dataclass(frozen=True)
 class Package:
@@ -65,6 +77,7 @@ class Package:
     image: bytes
     initial_hex: bytes
     info: Image
+
 
 def load_package(path):
     path = Path(path)
@@ -75,15 +88,31 @@ def load_package(path):
             names = archive.namelist()
             expected = {"manifest.json", "app.signed.bin", "initial.hex"}
             if set(names) != expected or len(names) != 3:
-                raise ValueError("Select a NodeLink .nlfw package containing exactly its three required files.")
-            if any(i.file_size > MAX_SIZE for i in archive.infolist()) or sum(i.file_size for i in archive.infolist()) > MAX_SIZE:
+                raise ValueError(
+                    "Select a NodeLink .nlfw package containing exactly its three required files."
+                )
+            if (
+                any(i.file_size > MAX_SIZE for i in archive.infolist())
+                or sum(i.file_size for i in archive.infolist()) > MAX_SIZE
+            ):
                 raise ValueError("Unpacked firmware package is too large.")
             manifest = json.loads(archive.read("manifest.json"))
             image = archive.read("app.signed.bin")
             initial = archive.read("initial.hex")
-    except (zipfile.BadZipFile, json.JSONDecodeError, UnicodeError, RuntimeError, NotImplementedError) as exc:
+    except (
+        zipfile.BadZipFile,
+        json.JSONDecodeError,
+        UnicodeError,
+        RuntimeError,
+        NotImplementedError,
+    ) as exc:
         raise ValueError("Invalid NodeLink firmware package.") from exc
-    if not isinstance(manifest, dict) or manifest.get("schema") != 1 or manifest.get("application") != "lumaseq" or manifest.get("board") != TARGET:
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("schema") != 1
+        or manifest.get("application") != "lumaseq"
+        or manifest.get("board") != TARGET
+    ):
         raise ValueError("This package is not for LumaSeq on the nRF54LM20B DK.")
     info = parse_image(image)
     if manifest.get("version") != info.version:

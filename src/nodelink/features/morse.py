@@ -1,14 +1,31 @@
 """A simple message composer with board-reported Morse output."""
-from PySide6.QtCore import Qt, QTimer, QSignalBlocker
+
+from PySide6.QtCore import QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QTextCursor
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QProgressBar,
-    QPushButton, QSlider, QSpinBox, QTextEdit, QVBoxLayout, QWidget,
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QProgressBar,
+    QPushButton,
+    QSlider,
+    QSpinBox,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
 )
 
 from nodelink.core.contracts import SessionStatus
+from nodelink.protocols.lumaseq import is_newer_revision
 from nodelink.protocols.morse import (
-    MorsePlayback, MorseState, Status, UINT32_MASK, build_morse_preview, is_newer_revision,
+    UINT32_MASK,
+    MorsePlayback,
+    MorseState,
+    Status,
+    build_morse_preview,
 )
 from nodelink.ui.feature import FeatureDefinition, FeaturePanel
 from nodelink.ui.morse_audio import MorseSound
@@ -102,13 +119,15 @@ class MorsePanel(FeaturePanel):
         sound_row = QHBoxLayout()
         self.sound_toggle = QCheckBox("Sound", card)
         self.sound_toggle.setToolTip(
-            "Play through the computer's default audio output while this tab is open.")
+            "Play through the computer's default audio output while this tab is open."
+        )
         self.sound_style = QComboBox(card)
         self.sound_style.addItem("Clicks", "clicks")
         self.sound_style.addItem("Beep", "beep")
         self.sound_style.setAccessibleName("Morse sound style")
         self.sound_style.currentIndexChanged.connect(
-            lambda: self.audio.set_mode(self.sound_style.currentData()))
+            lambda: self.audio.set_mode(self.sound_style.currentData())
+        )
         self.volume = QSlider(Qt.Orientation.Horizontal, card)
         self.volume.setRange(0, 100)
         self.volume.setValue(30)
@@ -131,8 +150,7 @@ class MorsePanel(FeaturePanel):
         form.addLayout(sound_row)
         self.audio_output = wrapped_label("Output: Windows default", card, role="muted")
         form.addWidget(self.audio_output)
-        self.audio.output_changed.connect(
-            lambda name: self.audio_output.setText("Output: " + name))
+        self.audio.output_changed.connect(lambda name: self.audio_output.setText("Output: " + name))
         self.sound_error = wrapped_label("", card, role="muted")
         self.sound_error.hide()
         form.addWidget(self.sound_error)
@@ -198,8 +216,12 @@ class MorsePanel(FeaturePanel):
 
     def _highlight_current(self):
         position = self._position
-        if (not self.active or position is None
-                or position.run_id != self._playback_run_id or not position.mask):
+        if (
+            not self.active
+            or position is None
+            or position.run_id != self._playback_run_id
+            or not position.mask
+        ):
             self._clear_highlight()
             return
         # Unwrap the firmware counter relative to the host's cumulative progress.
@@ -233,8 +255,13 @@ class MorsePanel(FeaturePanel):
 
     def _availability(self):
         board_busy = self.state is not None and self.state.active
-        self.send.setEnabled(self.connected and self.ready and not self.active
-                             and not board_busy and self.message.document().characterCount() > 1)
+        self.send.setEnabled(
+            self.connected
+            and self.ready
+            and not self.active
+            and not board_busy
+            and self.message.document().characterCount() > 1
+        )
         self.stop.setEnabled(self.connected and self.active)
         self.message.setReadOnly(self.active)
         self.unit.setEnabled(not self.active)
@@ -243,8 +270,10 @@ class MorsePanel(FeaturePanel):
     def _lamps(self, mask):
         for label, bit in ((self.dash, 1), (self.dot, 4)):
             label.setStyleSheet(
-                "color: #38bfae; font-weight: 700;" if mask & bit
-                else "color: #8194a8; font-weight: 600;")
+                "color: #38bfae; font-weight: 700;"
+                if mask & bit
+                else "color: #8194a8; font-weight: 600;"
+            )
 
     def _send(self):
         self.audio.stop()
@@ -258,7 +287,8 @@ class MorsePanel(FeaturePanel):
         self.status.setText("Preparing message…")
         self._availability()
         self.context.controller.start_morse(
-            self.context.device_id, self.message.toPlainText(), self.unit.value())
+            self.context.device_id, self.message.toPlainText(), self.unit.value()
+        )
 
     def _stop(self):
         self._audio_stopping = True
@@ -303,11 +333,15 @@ class MorsePanel(FeaturePanel):
         if profile_id == "morse.playback" and isinstance(state, MorsePlayback):
             if not self.connected:
                 return
-            if (self.active and self._playback_run_id is not None
-                    and state.run_id != self._playback_run_id):
+            if (
+                self.active
+                and self._playback_run_id is not None
+                and state.run_id != self._playback_run_id
+            ):
                 return
             if self._position is not None and not is_newer_revision(
-                    state.revision, self._position.revision):
+                state.revision, self._position.revision
+            ):
                 return
             self._position = state
             self._report_audio(state.run_id, state.character, state.symbol, state.mask)
@@ -322,14 +356,21 @@ class MorsePanel(FeaturePanel):
             self._report_audio(state.run_id, state.completed, state.mask, state.mask)
             self._lamps(state.mask)
         if not self.active:
-            self.status.setText({
-                Status.IDLE: "Ready", Status.COMPLETE: "Complete", Status.STOPPED: "Stopped",
-                Status.ERROR: "The board rejected the stream.",
-            }.get(state.status, "Playing on board"))
+            self.status.setText(
+                {
+                    Status.IDLE: "Ready",
+                    Status.COMPLETE: "Complete",
+                    Status.STOPPED: "Stopped",
+                    Status.ERROR: "The board rejected the stream.",
+                }.get(state.status, "Playing on board")
+            )
         self._availability()
 
 
 FEATURE = FeatureDefinition(
-    "morse", "Morse code", MorsePanel,
-    required_capabilities=frozenset({"morse"}), order=12,
+    "morse",
+    "Morse code",
+    MorsePanel,
+    required_capabilities=frozenset({"morse"}),
+    order=12,
 )

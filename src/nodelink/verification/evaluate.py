@@ -33,7 +33,9 @@ def evaluate_pattern(name, mode, interval_ms, samples, anchor, options, overflow
             delta = sample.uptime_ms - previous.uptime_ms
             deltas.append(delta)
             if abs(delta - interval_ms) > options.tolerance_ms:
-                failures.append(f"Step {delta} ms is outside {interval_ms} +/- {options.tolerance_ms:g} ms.")
+                failures.append(
+                    f"Step {delta} ms is outside {interval_ms} +/- {options.tolerance_ms:g} ms."
+                )
         previous = sample
 
     count = len(samples)
@@ -42,17 +44,25 @@ def evaluate_pattern(name, mode, interval_ms, samples, anchor, options, overflow
         verdict, details = Verdict.FAIL, failures[0]
     elif incomplete:
         verdict = Verdict.INCONCLUSIVE
-        details = (f"Captured {count}/{options.sample_count} reports; {missing} missing."
-                   + (" Capture timed out." if count < options.sample_count else "")
-                   + (" Capture buffer overflowed." if overflow else ""))
+        details = (
+            f"Captured {count}/{options.sample_count} reports; {missing} missing."
+            + (" Capture timed out." if count < options.sample_count else "")
+            + (" Capture buffer overflowed." if overflow else "")
+        )
     else:
         verdict = Verdict.PASS
         details = f"Start, LED order, and {len(deltas)} step intervals verified."
     if deltas:
-        details += f" Mean {mean(deltas):.2f} ms; max error {max(abs(v-interval_ms) for v in deltas):.2f} ms."
+        details += f" Mean {mean(deltas):.2f} ms; max error {max(abs(v - interval_ms) for v in deltas):.2f} ms."
     return CheckResult(
-        name, verdict, details, count, missing, interval_ms,
-        mean(deltas) if deltas else None, min(deltas) if deltas else None,
+        name,
+        verdict,
+        details,
+        count,
+        missing,
+        interval_ms,
+        mean(deltas) if deltas else None,
+        min(deltas) if deltas else None,
         max(deltas) if deltas else None,
         max(abs(value - interval_ms) for value in deltas) if deltas else None,
     )

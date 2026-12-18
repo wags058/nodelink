@@ -1,11 +1,14 @@
 """Telemetry-only simulated input for tests; production uses the BLE characteristic."""
 
 import struct
-from nodelink.protocols.board_monitor import SERVICE_UUID, MONITOR_UUID
+
+from nodelink.protocols.board_monitor import MONITOR_UUID, SERVICE_UUID
 from tests.fakes import FakeTransport
 
 
-def monitor_packet(sequence=1, uptime=1000, temp=2650, mv=1800, rssi=-65, flags=7, version=1, reserved=0):
+def monitor_packet(
+    sequence=1, uptime=1000, temp=2650, mv=1800, rssi=-65, flags=7, version=1, reserved=0
+):
     return struct.pack("<BBhHbBIQ", version, flags, temp, mv, rssi, reserved, sequence, uptime)
 
 

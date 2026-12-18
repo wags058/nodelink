@@ -1,4 +1,5 @@
 """Verify that sound's actual rendered indicator is visible and clickable."""
+
 import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
@@ -16,9 +17,8 @@ pytestmark = pytest.mark.gui
 
 def luminance(color):
     channels = [v / 255 for v in color.getRgb()[:3]]
-    linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
-              for v in channels]
-    return sum(v * w for v, w in zip(linear, (.2126, .7152, .0722)))
+    linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels]
+    return sum(v * w for v, w in zip(linear, (0.2126, 0.7152, 0.0722)))
 
 
 @pytest.mark.parametrize("mode", ["light", "dark"])
@@ -39,9 +39,10 @@ def test_sound_checkbox_has_visible_outline_and_checked_state(qapp, mode, tmp_pa
         scale = before.devicePixelRatio()
         edge = rect.topLeft() + QPoint(1, rect.height() // 2)
         a = luminance(before.pixelColor(round(edge.x() * scale), round(edge.y() * scale)))
-        b = luminance(before.pixelColor(round(rect.center().x() * scale),
-                                       round(rect.center().y() * scale)))
-        assert (max(a, b) + .05) / (min(a, b) + .05) >= 3
+        b = luminance(
+            before.pixelColor(round(rect.center().x() * scale), round(rect.center().y() * scale))
+        )
+        assert (max(a, b) + 0.05) / (min(a, b) + 0.05) >= 3
         panel.grab().save(str(tmp_path / (mode + "-unchecked.png")))
         QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=rect.center())
         assert box.isChecked() and panel.audio.enabled

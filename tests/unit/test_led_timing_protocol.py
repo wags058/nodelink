@@ -3,7 +3,9 @@ import struct
 import pytest
 
 from nodelink.protocols.lumaseq_timing import (
-    LedTiming, diagnose_timing, newer_timing,
+    LedTiming,
+    diagnose_timing,
+    newer_timing,
 )
 from tests.timing_fakes import timing_packet
 
@@ -19,15 +21,21 @@ def test_packet_decoding_preserves_full_width_board_time_and_sequence(mask):
     assert "Board uptime" in str(sample)
 
 
-@pytest.mark.parametrize("payload", [
-    b"", b"bad", bytes(15), bytes(17),
-    struct.pack("<BBBBIQ", 2, 1, 1, 0, 0, 0),
-    struct.pack("<BBBBIQ", 1, 2, 1, 0, 0, 0),
-    struct.pack("<BBBBIQ", 1, 1, 16, 0, 0, 0),
-    struct.pack("<BBBBIQ", 1, 1, 1, 1, 0, 0),
-    struct.pack("<BBBBIQ", 1, 0, 1, 0, 0, 0),
-    struct.pack("<BBBBIQ", 1, 1, 0, 0, 0, 0),
-])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"",
+        b"bad",
+        bytes(15),
+        bytes(17),
+        struct.pack("<BBBBIQ", 2, 1, 1, 0, 0, 0),
+        struct.pack("<BBBBIQ", 1, 2, 1, 0, 0, 0),
+        struct.pack("<BBBBIQ", 1, 1, 16, 0, 0, 0),
+        struct.pack("<BBBBIQ", 1, 1, 1, 1, 0, 0),
+        struct.pack("<BBBBIQ", 1, 0, 1, 0, 0, 0),
+        struct.pack("<BBBBIQ", 1, 1, 0, 0, 0, 0),
+    ],
+)
 def test_malformed_or_unknown_packets_are_rejected(payload):
     with pytest.raises(ValueError):
         LedTiming.from_bytes(payload)

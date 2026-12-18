@@ -36,5 +36,5 @@ def test_mechanical_impacts_are_repeatable_and_decay_to_silence(kind):
     attack_energy = sum(value * value for value in samples[:480]) / 480
     tail_energy = sum(value * value for value in samples[-240:]) / 240
     assert attack_energy > 0
-    assert tail_energy < attack_energy * .04
+    assert tail_energy < attack_energy * 0.04
     assert abs(samples[0]) < 2 and abs(samples[-1]) < 20

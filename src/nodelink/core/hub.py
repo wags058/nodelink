@@ -1,13 +1,17 @@
 """Own independent device sessions on one persistent asyncio loop."""
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Callable
 
-from nodelink.core.diagnostics import DiagnosticEvent, MESSAGE_LIMIT
 from nodelink.core.contracts import (
-    DeviceInfo, DeviceProfile, SessionInfo, SessionStatus, Transport,
+    DeviceInfo,
+    DeviceProfile,
+    SessionInfo,
+    SessionStatus,
+    Transport,
 )
+from nodelink.core.diagnostics import MESSAGE_LIMIT, DiagnosticEvent
 
 
 @dataclass
@@ -40,9 +44,14 @@ class DeviceHub:
         self._closing = False
 
     def _diagnostic(self, device_id, kind, message, profile_id=""):
-        self.events.diagnostic(DiagnosticEvent(
-            device_id, kind, str(message)[:MESSAGE_LIMIT], profile_id,
-        ))
+        self.events.diagnostic(
+            DiagnosticEvent(
+                device_id,
+                kind,
+                str(message)[:MESSAGE_LIMIT],
+                profile_id,
+            )
+        )
 
     def _session(self, info: SessionInfo):
         self.sessions[info.device.id] = info
@@ -127,9 +136,7 @@ class DeviceHub:
         connection = None
         active = True
         try:
-            connection = self.transports[device.transport].create_connection(
-                device, disconnected
-            )
+            connection = self.transports[device.transport].create_connection(device, disconnected)
             self._connections[device.id] = connection
             self._command_locks[device.id] = asyncio.Lock()
             await connection.open()
@@ -137,13 +144,18 @@ class DeviceHub:
             capabilities = frozenset(
                 capability for profile in profiles for capability in profile.capabilities
             )
-            self._session(SessionInfo(
-                device, SessionStatus.CONNECTED, capabilities,
-                tuple(profile.id for profile in profiles),
-                tuple(sorted(connection.services)),
-            ))
+            self._session(
+                SessionInfo(
+                    device,
+                    SessionStatus.CONNECTED,
+                    capabilities,
+                    tuple(profile.id for profile in profiles),
+                    tuple(sorted(connection.services)),
+                )
+            )
 
             for profile in profiles:
+
                 def receive(data: bytes, profile=profile):
                     if not active:
                         return
@@ -176,7 +188,9 @@ class DeviceHub:
                     if profile.fatal_state_errors:
                         raise
                     self._diagnostic(
-                        device.id, "Error", f"{profile.title} subscription/read failed: {exc}",
+                        device.id,
+                        "Error",
+                        f"{profile.title} subscription/read failed: {exc}",
                         profile.id,
                     )
 
@@ -215,9 +229,9 @@ class DeviceHub:
             # A task cancelled before its first step cannot run its finally block.
             if self._tasks.get(device_id) is task:
                 self._tasks.pop(device_id, None)
-                self._session(SessionInfo(
-                    self.sessions[device_id].device, SessionStatus.DISCONNECTED
-                ))
+                self._session(
+                    SessionInfo(self.sessions[device_id].device, SessionStatus.DISCONNECTED)
+                )
 
     def add_listener(self, device_id, listener):
         self._listeners.setdefault(device_id, set()).add(listener)
@@ -251,8 +265,10 @@ class DeviceHub:
         try:
             # Finish an in-flight manual batch before capturing original settings.
             async with lock:
-                if (self._connections.get(device_id) is not connection
-                        or self.sessions[device_id].status != SessionStatus.CONNECTED):
+                if (
+                    self._connections.get(device_id) is not connection
+                    or self.sessions[device_id].status != SessionStatus.CONNECTED
+                ):
                     raise RuntimeError("The board disconnected before testing.")
             return connection
         except BaseException:
@@ -264,8 +280,10 @@ class DeviceHub:
             self._command_owners.pop(device_id, None)
 
     async def read_profile(self, device_id, profile_id, connection):
-        if (self._connections.get(device_id) is not connection
-                or self.sessions[device_id].status != SessionStatus.CONNECTED):
+        if (
+            self._connections.get(device_id) is not connection
+            or self.sessions[device_id].status != SessionStatus.CONNECTED
+        ):
             raise RuntimeError("The test connection is no longer active.")
         receive = self._receivers.get(device_id, {}).get(profile_id)
         if receive is None:
@@ -309,19 +327,25 @@ class DeviceHub:
         async with lock:
             self._check_owner(device_id, owner)
             for payload in packets:
-                if (self._closing or self._connections.get(device_id) is not connection
-                        or self.sessions[device_id].status != SessionStatus.CONNECTED):
+                if (
+                    self._closing
+                    or self._connections.get(device_id) is not connection
+                    or self.sessions[device_id].status != SessionStatus.CONNECTED
+                ):
                     raise RuntimeError("The board disconnected before commands completed.")
                 packet = payload[:128].hex(" ")
                 if len(payload) > 128:
                     packet += f" ... ({len(payload)} bytes)"
                 self._diagnostic(
-                    device_id, "Command requested",
-                    f"Write [{packet}] to {profile.command_channel}", profile_id,
+                    device_id,
+                    "Command requested",
+                    f"Write [{packet}] to {profile.command_channel}",
+                    profile_id,
                 )
                 await connection.write(profile.command_channel, payload)
                 self._diagnostic(
-                    device_id, "Command sent",
+                    device_id,
+                    "Command sent",
                     f"Write [{packet}] acknowledged; application is confirmed by reported state.",
                     profile_id,
                 )

@@ -1,8 +1,15 @@
 """Small shared Qt builders; feature-specific behavior stays in the panels."""
 
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel,
-    QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QAbstractItemView,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QScrollArea,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
 )
 
 

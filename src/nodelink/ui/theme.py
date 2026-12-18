@@ -227,9 +227,7 @@ def apply_theme(app, mode="light"):
     if app.property("nodelinkTheme") is None:
         app.setStyle("Fusion")
         app.setFont(QFont("Segoe UI", 10))
-    app.styleHints().setColorScheme(
-        Qt.ColorScheme.Dark if mode == "dark" else Qt.ColorScheme.Light
-    )
+    app.styleHints().setColorScheme(Qt.ColorScheme.Dark if mode == "dark" else Qt.ColorScheme.Light)
     palette = QPalette()
     roles = {
         QPalette.ColorRole.Window: "window",
@@ -250,15 +248,24 @@ def apply_theme(app, mode="light"):
     for role, name in roles.items():
         palette.setColor(role, QColor(colors[name]))
     palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
-    for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.Text,
-                 QPalette.ColorRole.ButtonText):
+    for role in (
+        QPalette.ColorRole.WindowText,
+        QPalette.ColorRole.Text,
+        QPalette.ColorRole.ButtonText,
+    ):
         palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(colors["disabled_text"]))
     app.setPalette(palette)
     arrow = (Path(__file__).parent / "assets" / "chevron-down.svg").as_posix()
     check = (Path(__file__).parent / "assets" / "checkmark.svg").as_posix()
-    app.setStyleSheet(STYLES.substitute(colors) +
-        'QComboBox::down-arrow { image: url("' + arrow + '"); width: 12px; height: 8px; }' +
-        'QCheckBox::indicator:checked { image: url("' + check + '"); }')
+    app.setStyleSheet(
+        STYLES.substitute(colors)
+        + 'QComboBox::down-arrow { image: url("'
+        + arrow
+        + '"); width: 12px; height: 8px; }'
+        + 'QCheckBox::indicator:checked { image: url("'
+        + check
+        + '"); }'
+    )
     app.setProperty("nodelinkTheme", mode)
     for window in app.topLevelWidgets():
         if window.property("nodelinkWindow") and window.isVisible():

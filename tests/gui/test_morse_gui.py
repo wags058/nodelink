@@ -1,5 +1,3 @@
-from types import SimpleNamespace
-
 import pytest
 from PySide6.QtCore import QObject, Signal
 
@@ -14,11 +12,14 @@ pytestmark = pytest.mark.gui
 
 class Controller(QObject):
     morse_progress = Signal(object)
+
     def __init__(self):
         super().__init__()
         self.commands = []
+
     def start_morse(self, *args):
         self.commands.append(("start", args))
+
     def stop_morse(self, *args):
         self.commands.append(("stop", args))
 
@@ -44,8 +45,9 @@ def test_composer_send_stop_progress_and_device_isolation(qapp):
     panel.stop.click()
     assert controller.commands[-1] == ("stop", (device.id,))
     panel.on_state("morse", MorseState(Status.STOPPED, 0, 64, 1, 3, 1, 2))
-    controller.morse_progress.emit(dict(
-        device_id=device.id, active=False, total=3, completed=1, message="Stopped"))
+    controller.morse_progress.emit(
+        dict(device_id=device.id, active=False, total=3, completed=1, message="Stopped")
+    )
     assert not panel.active and panel.send.isEnabled()
     assert panel.status.text() == "Stopped"
     panel.on_session(SessionInfo(device, SessionStatus.DISCONNECTED))
@@ -65,12 +67,16 @@ def test_long_text_has_no_widget_limit(qapp):
     panel.deleteLater()
 
 
-@pytest.mark.parametrize("message, expected", [
-    ("SOS", "... --- ..."),
-    ("Hello", ".... . .-.. .-.. ---"),
-])
+@pytest.mark.parametrize(
+    "message, expected",
+    [
+        ("SOS", "... --- ..."),
+        ("Hello", ".... . .-.. .-.. ---"),
+    ],
+)
 def test_live_conversion_and_speed_control(qapp, message, expected):
     from PySide6.QtTest import QTest
+
     controller = Controller()
     device = FakeTransport().devices[0]
     panel = MorsePanel(FeatureContext(device.id, controller))
@@ -95,19 +101,28 @@ def playing_panel(qapp, message="SO"):
     controller = Controller()
     device = FakeTransport().devices[0]
     panel = MorsePanel(FeatureContext(device.id, controller))
-    panel.on_session(SessionInfo(
-        device, SessionStatus.CONNECTED, frozenset({"morse", "morse.playback"})))
+    panel.on_session(
+        SessionInfo(device, SessionStatus.CONNECTED, frozenset({"morse", "morse.playback"}))
+    )
     panel.on_state("morse", MorseState(Status.IDLE, 0, 64, 0, 0, 0, 0))
     panel.message.setPlainText(message)
     panel.send.click()
-    controller.morse_progress.emit(dict(
-        device_id=device.id, run_id=77, active=True, total=len(message), completed=0,
-        message="Playing"))
+    controller.morse_progress.emit(
+        dict(
+            device_id=device.id,
+            run_id=77,
+            active=True,
+            total=len(message),
+            completed=0,
+            message="Playing",
+        )
+    )
     return panel, controller, device
 
 
 def test_highlight_uses_reported_symbol_even_if_intermediate_reports_are_missing(qapp):
     from nodelink.protocols.morse import MorsePlayback
+
     panel, controller, device = playing_panel(qapp)
     panel.on_state("morse.playback", MorsePlayback(Status.PLAYING, 4, 0, 77, 0, 1))
     selections = panel.preview.extraSelections()
@@ -135,13 +150,14 @@ def test_highlight_uses_reported_symbol_even_if_intermediate_reports_are_missing
 
 def test_highlight_clears_on_completion_disconnect_and_text_edits(qapp):
     from nodelink.protocols.morse import MorsePlayback
+
     panel, controller, device = playing_panel(qapp)
     report = MorsePlayback(Status.PLAYING, 4, 1, 77, 0, 1)
     panel.on_state("morse.playback", report)
     assert panel.preview.extraSelections()
-    controller.morse_progress.emit(dict(
-        device_id=device.id, run_id=77, active=False, total=2, completed=2,
-        message="Complete"))
+    controller.morse_progress.emit(
+        dict(device_id=device.id, run_id=77, active=False, total=2, completed=2, message="Complete")
+    )
     assert panel.preview.extraSelections() == []
     panel.message.setPlainText("New text")
     assert panel.preview.extraSelections() == []
@@ -152,6 +168,7 @@ def test_highlight_clears_on_completion_disconnect_and_text_edits(qapp):
 
 def test_highlight_follows_long_preview_without_truncating_it(qapp):
     from nodelink.protocols.morse import MorsePlayback
+
     panel, controller, device = playing_panel(qapp, "SOS " * 300)
     panel.resize(900, 650)
     panel.show()

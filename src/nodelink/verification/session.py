@@ -35,9 +35,12 @@ class BoardProbe:
         if self.cancel_requested and not self.restoring:
             raise SuiteCancelled("Cancelled by user.")
         info = self.hub.sessions.get(self.device_id)
-        if (self.connection is None or info is None
-                or info.status != SessionStatus.CONNECTED
-                or self.hub._connections.get(self.device_id) is not self.connection):
+        if (
+            self.connection is None
+            or info is None
+            or info.status != SessionStatus.CONNECTED
+            or self.hub._connections.get(self.device_id) is not self.connection
+        ):
             raise LinkLost("The original board connection was lost.")
 
     async def claim(self):

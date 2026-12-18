@@ -1,24 +1,37 @@
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
+
 from nodelink.app import load_extensions
 from nodelink.core.contracts import SessionInfo, SessionStatus
 from nodelink.firmware.package import SMP_SERVICE, TARGET
 from nodelink.profiles.firmware import FirmwareInfo
 from nodelink.ui.window import MainWindow
-from tests.gui.test_window import FakeController
 from tests.fakes import FakeTransport
+from tests.gui.test_window import FakeController
+
 pytestmark = pytest.mark.gui
+
 
 def board(window, controller):
     device = FakeTransport().devices[0]
-    controller.session_changed.emit(SessionInfo(device, SessionStatus.CONNECTED,
-        frozenset({"firmware.info", "lumaseq.state", "lumaseq.commands"}), ("firmware.info", "lumaseq"), (SMP_SERVICE,)))
-    controller.state_changed.emit(device.id, "firmware.info", FirmwareInfo("lumaseq", TARGET, "1.0.0+0"))
+    controller.session_changed.emit(
+        SessionInfo(
+            device,
+            SessionStatus.CONNECTED,
+            frozenset({"firmware.info", "lumaseq.state", "lumaseq.commands"}),
+            ("firmware.info", "lumaseq"),
+            (SMP_SERVICE,),
+        )
+    )
+    controller.state_changed.emit(
+        device.id, "firmware.info", FirmwareInfo("lumaseq", TARGET, "1.0.0+0")
+    )
     window.select_device(device.id)
     index = next(i for i in range(window.tabs.count()) if window.tabs.tabData(i) == "firmware")
     window.tabs.setCurrentIndex(index)
     return device, window.workspaces[device.id].panels["firmware"]
+
 
 def test_two_button_update_flow_has_no_file_picker(qapp, monkeypatch):
     controller = FakeController()
@@ -31,29 +44,36 @@ def test_two_button_update_flow_has_no_file_picker(qapp, monkeypatch):
         assert not panel.details.body.isVisible()
         assert not panel.cancel.isVisible()
         calls = []
+
         def check(key, installed):
             calls.append((key, installed))
             state = window.releases.state(key)
             state.release = {"version": "1.0.1+0", "asset": {"id": 1}}
             state.message = "Update available."
             window.releases.changed.emit(key)
+
         monkeypatch.setattr(window.releases, "check", check)
         QTest.mouseClick(panel.check, Qt.MouseButton.LeftButton)
         assert calls == [(device.id, "1.0.0+0")]
         assert panel.update.isEnabled()
+
         def download(key):
             window.releases.downloaded.emit(key, "verified-package.nlfw")
             return True
+
         monkeypatch.setattr(window.releases, "download", download)
         controller.update_firmware = lambda *args: calls.append(("update", *args))
         QTest.mouseClick(panel.update, Qt.MouseButton.LeftButton)
         assert calls[-1] == ("update", device.id, "verified-package.nlfw")
-        controller.state_changed.emit(device.id, "firmware.info", FirmwareInfo("lumaseq", TARGET, "1.0.1+0"))
+        controller.state_changed.emit(
+            device.id, "firmware.info", FirmwareInfo("lumaseq", TARGET, "1.0.1+0")
+        )
         assert not panel.update.isEnabled()
         assert panel.status.text() == "Selected version is already installed."
     finally:
         window.close()
         qapp.processEvents()
+
 
 def test_tests_are_sidebar_only_and_wired_advanced_is_collapsed(qapp):
     controller = FakeController()
@@ -74,6 +94,7 @@ def test_tests_are_sidebar_only_and_wired_advanced_is_collapsed(qapp):
         window.close()
         qapp.processEvents()
 
+
 def test_download_completion_cannot_update_a_disconnected_board(qapp):
     controller = FakeController()
     window = MainWindow(controller, load_extensions()[2])
@@ -88,17 +109,26 @@ def test_download_completion_cannot_update_a_disconnected_board(qapp):
         qapp.processEvents()
 
 
-@pytest.mark.parametrize("cancelled, worker_error, exit_code, succeeds", [
-    (False, "", 0, True),
-    (True, "", 0, False),
-    (False, "Download failed.", 0, False),
-    (False, "", 1, False),
-])
+@pytest.mark.parametrize(
+    "cancelled, worker_error, exit_code, succeeds",
+    [
+        (False, "", 0, True),
+        (True, "", 0, False),
+        (False, "Download failed.", 0, False),
+        (False, "", 1, False),
+    ],
+)
 def test_download_completion_only_signals_a_successful_request(
-    qapp, tmp_path, cancelled, worker_error, exit_code, succeeds,
+    qapp,
+    tmp_path,
+    cancelled,
+    worker_error,
+    exit_code,
+    succeeds,
 ):
     import json
     from types import SimpleNamespace
+
     from nodelink.ui.processes import JsonLineReader
     from nodelink.ui.releases import ReleaseDownloads
 
@@ -118,8 +148,12 @@ def test_download_completion_only_signals_a_successful_request(
     )
     downloads.state("board").active = True
     downloads.jobs["board"] = {
-        "process": process, "manifest": manifest, "events": JsonLineReader(),
-        "result": None, "path": "", "error": "",
+        "process": process,
+        "manifest": manifest,
+        "events": JsonLineReader(),
+        "result": None,
+        "path": "",
+        "error": "",
     }
     if cancelled:
         # Cancel can arrive after the child exits but before Qt delivers finished.

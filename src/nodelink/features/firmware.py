@@ -1,12 +1,23 @@
 """Two-action GitHub firmware updates with an optional detail log."""
+
 from PySide6.QtCore import Slot
 from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QProgressBar, QPushButton,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QPushButton,
 )
+
 from nodelink.firmware.package import SMP_SERVICE, version_tuple
 from nodelink.ui.feature import FeatureDefinition, FeaturePanel
-from nodelink.ui.firmware_widgets import FirmwareDetails, FirmwareVersionPicker, display_version, firmware_card
+from nodelink.ui.firmware_widgets import (
+    FirmwareDetails,
+    FirmwareVersionPicker,
+    display_version,
+    firmware_card,
+)
 from nodelink.ui.widgets import wrapped_label
+
 
 class FirmwarePanel(FeaturePanel):
     def __init__(self, context, parent=None):
@@ -27,7 +38,7 @@ class FirmwarePanel(FeaturePanel):
         row = QHBoxLayout()
         row.addWidget(self.check)
         row.addWidget(self.update)
-        self.status = wrapped_label("", self.card, role='muted')
+        self.status = wrapped_label("", self.card, role="muted")
         self.progress = QProgressBar(self.card)
         self.progress.hide()
         self.cancel = QPushButton("Cancel update", self.card)
@@ -58,8 +69,11 @@ class FirmwarePanel(FeaturePanel):
             self.pending_update = False
         supported = state.connected and state.identity is not None and SMP_SERVICE in state.services
         release = remote.release or {}
-        different = bool(release.get("asset") and state.version and
-                         version_tuple(release["version"]) != version_tuple(state.version))
+        different = bool(
+            release.get("asset")
+            and state.version
+            and version_tuple(release["version"]) != version_tuple(state.version)
+        )
         older = bool(different and version_tuple(release["version"]) < version_tuple(state.version))
         busy = state.active or remote.active
         self.identity.setText("Installed version  " + display_version(state.version))
@@ -67,8 +81,9 @@ class FirmwarePanel(FeaturePanel):
         self.update.setText("Downgrade firmware" if older else "Update firmware")
         self.check.setEnabled(supported and not busy)
         self.update.setEnabled(supported and not busy and different)
-        self.cancel.setVisible((state.active and state.cancellable) or
-                               (remote.active and remote.action == "download"))
+        self.cancel.setVisible(
+            (state.active and state.cancellable) or (remote.active and remote.action == "download")
+        )
         self.cancel.setEnabled(state.cancellable if state.active else True)
         self.progress.setVisible(busy)
         if remote.active and remote.action == "check":
@@ -81,7 +96,11 @@ class FirmwarePanel(FeaturePanel):
         elif remote.active:
             message = remote.message
         elif state.log and state.updated_at > remote.updated_at:
-            message = "Firmware updated successfully." if state.message.startswith("Update completed") else state.message
+            message = (
+                "Firmware updated successfully."
+                if state.message.startswith("Update completed")
+                else state.message
+            )
         elif not state.connected:
             message = "Connect your board to check for updates."
         elif release.get("version") and state.version and not different:
@@ -102,7 +121,9 @@ class FirmwarePanel(FeaturePanel):
 
     def _update(self):
         self.pending_update = True
-        self.pending_version = (self.releases.state(self.context.device_id).release or {}).get("version")
+        self.pending_version = (self.releases.state(self.context.device_id).release or {}).get(
+            "version"
+        )
         try:
             if not self.releases.download(self.context.device_id):
                 self.pending_update = False
@@ -120,7 +141,11 @@ class FirmwarePanel(FeaturePanel):
         if release.get("version") != self.pending_version:
             self.status.setText("Firmware selection changed. Select the install button again.")
             return
-        if state.connected and not state.active and version_tuple(release["version"]) != version_tuple(state.version):
+        if (
+            state.connected
+            and not state.active
+            and version_tuple(release["version"]) != version_tuple(state.version)
+        ):
             self.context.controller.update_firmware(key, path)
 
     def _cancel(self):
@@ -130,7 +155,12 @@ class FirmwarePanel(FeaturePanel):
         else:
             self.context.controller.cancel_firmware(self.context.device_id)
 
+
 FEATURE = FeatureDefinition(
-    id="firmware", title="Firmware", factory=FirmwarePanel,
-    required_capabilities=frozenset({"firmware.info"}), order=25, available_offline=True,
+    id="firmware",
+    title="Firmware",
+    factory=FirmwarePanel,
+    required_capabilities=frozenset({"firmware.info"}),
+    order=25,
+    available_offline=True,
 )

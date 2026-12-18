@@ -3,8 +3,7 @@
 import time
 
 import pytest
-from PySide6.QtCore import QObject, Slot, QCoreApplication
-from PySide6.QtTest import QTest
+from PySide6.QtCore import QCoreApplication, QObject, Slot
 
 from nodelink.app import load_extensions
 from nodelink.core.contracts import SessionStatus
@@ -44,11 +43,16 @@ def test_live_board_state_reaches_gui(qapp, request):
     controller.state_changed.connect(capture.receive)
     try:
         controller.scan()
+
         def selected_id():
-            return next((
-                device.id for device in window.connections.devices.values()
-                if device.address.casefold() == address.casefold()
-            ), None)
+            return next(
+                (
+                    device.id
+                    for device in window.connections.devices.values()
+                    if device.address.casefold() == address.casefold()
+                ),
+                None,
+            )
 
         wait_for(lambda: selected_id() is not None)
         device_id = selected_id()
@@ -60,13 +64,9 @@ def test_live_board_state_reaches_gui(qapp, request):
         )
         assert panel.mode_label.text() == expected_mode
         assert panel.interval_label.text() == f"{capture.value.interval_ms} ms"
-        assert panel.running_label.text() == (
-            "Running" if capture.value.running else "Stopped"
-        )
+        assert panel.running_label.text() == ("Running" if capture.value.running else "Stopped")
         controller.disconnect_device(device_id)
-        wait_for(lambda: (
-            window.sessions[device_id].status == SessionStatus.DISCONNECTED
-        ))
+        wait_for(lambda: window.sessions[device_id].status == SessionStatus.DISCONNECTED)
         assert panel.interval_label.text() == "--"
     finally:
         window.close()

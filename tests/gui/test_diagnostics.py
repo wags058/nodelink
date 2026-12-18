@@ -1,7 +1,7 @@
 import csv
 
 import pytest
-from PySide6.QtCore import QThread, Qt
+from PySide6.QtCore import Qt, QThread
 from PySide6.QtTest import QTest
 
 from nodelink.app import load_extensions
@@ -29,10 +29,14 @@ def diagnostic_window(qapp):
 
 
 def connect_fake(window, controller, device):
-    controller.session_changed.emit(SessionInfo(
-        device, SessionStatus.CONNECTED,
-        frozenset({"lumaseq.state", "lumaseq.commands"}), ("lumaseq",),
-    ))
+    controller.session_changed.emit(
+        SessionInfo(
+            device,
+            SessionStatus.CONNECTED,
+            frozenset({"lumaseq.state", "lumaseq.commands"}),
+            ("lumaseq",),
+        )
+    )
     return window.workspaces[device.id].panels["diagnostics"]
 
 
@@ -45,9 +49,7 @@ def open_diagnostics(window, device_id):
 
 
 def record(controller, device_id, message, kind="State"):
-    controller.diagnostic_event.emit(
-        DiagnosticEvent(device_id, kind, message, "lumaseq")
-    )
+    controller.diagnostic_event.emit(DiagnosticEvent(device_id, kind, message, "lumaseq"))
 
 
 def test_history_starts_before_tab_opens_and_stays_with_its_board(diagnostic_window):
@@ -117,7 +119,8 @@ def test_live_view_updates_and_reconnect_keeps_history(diagnostic_window):
     reopened = connect_fake(window, controller, a)
     assert reopened is not panel
     assert [event.message for event in reopened.model.events] == [
-        "Before disconnect", "Disconnected",
+        "Before disconnect",
+        "Disconnected",
     ]
     assert window.tabs.tabText(window.tabs.currentIndex()) == "Diagnostics"
 
@@ -126,9 +129,13 @@ def test_failure_before_first_connection_is_inspectable(diagnostic_window):
     window, controller = diagnostic_window
     a = FakeTransport().devices[0]
     record(controller, a.id, "Device not found", "Error")
-    controller.session_changed.emit(SessionInfo(
-        a, SessionStatus.FAILED, error="Device not found",
-    ))
+    controller.session_changed.emit(
+        SessionInfo(
+            a,
+            SessionStatus.FAILED,
+            error="Device not found",
+        )
+    )
     open_diagnostics(window, a.id)
     panel = window.workspaces[a.id].panels["diagnostics"]
     assert window.tabs.tabText(0) == "Diagnostics"
@@ -149,6 +156,7 @@ def test_export_dialog_snapshot_cancel_and_write_failure(diagnostic_window, tmp_
     def choose(*args):
         record(controller, a.id, "Arrived during save dialog")
         return str(captured), "CSV files (*.csv)"
+
     monkeypatch.setattr(QFileDialog, "getSaveFileName", choose)
     panel.refresh()
     QTest.mouseClick(panel.export_button, Qt.MouseButton.LeftButton)
@@ -190,7 +198,8 @@ def test_worker_events_reach_gui_store_and_commands_are_not_optimistic(qapp):
     transport = FakeTransport()
     _, profiles, features = load_extensions()
     controller = AppController(
-        [TransportDefinition("fake", lambda: transport)], profiles,
+        [TransportDefinition("fake", lambda: transport)],
+        profiles,
     )
     window = MainWindow(controller, features)
     window.show()
@@ -202,23 +211,42 @@ def test_worker_events_reach_gui_store_and_commands_are_not_optimistic(qapp):
         controller.scan()
         qt_wait(lambda: window.connections.device_combo.count() == 2)
         controller.connect_device("fake:a")
-        qt_wait(lambda: any(event.kind == "State"
-                           for event in controller.diagnostics.snapshot("fake:a")))
+        qt_wait(
+            lambda: any(
+                event.kind == "State" for event in controller.diagnostics.snapshot("fake:a")
+            )
+        )
         open_diagnostics(window, "fake:a")
         panel = window.workspaces["fake:a"].panels["diagnostics"]
         assert panel.model.events[0].message == "Connecting"
         controller.send_command("fake:a", "lumaseq", bytes([2, 0, 0]))
-        qt_wait(lambda: any(event.kind == "Command sent"
-                           for event in controller.diagnostics.snapshot("fake:a")))
-        assert len([event for event in controller.diagnostics.snapshot("fake:a")
-                    if event.kind == "State"]) == 1
+        qt_wait(
+            lambda: any(
+                event.kind == "Command sent" for event in controller.diagnostics.snapshot("fake:a")
+            )
+        )
+        assert (
+            len(
+                [
+                    event
+                    for event in controller.diagnostics.snapshot("fake:a")
+                    if event.kind == "State"
+                ]
+            )
+            == 1
+        )
 
         async def reject(channel, payload):
             raise RuntimeError("Simulated write rejection")
+
         transport.connections["fake:a"].write = reject
         controller.send_command("fake:a", "lumaseq", bytes([2, 1, 0]))
-        qt_wait(lambda: any("Simulated write rejection" in event.message
-                           for event in controller.diagnostics.snapshot("fake:a")))
+        qt_wait(
+            lambda: any(
+                "Simulated write rejection" in event.message
+                for event in controller.diagnostics.snapshot("fake:a")
+            )
+        )
         assert not controller.diagnostics.snapshot("fake:b")
         controller.disconnect_device("fake:a")
         qt_wait(lambda: window.sessions["fake:a"].status == SessionStatus.DISCONNECTED)

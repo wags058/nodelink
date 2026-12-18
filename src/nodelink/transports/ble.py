@@ -44,12 +44,11 @@ class BleConnection:
         return bytes(await self._client.read_gatt_char(channel, use_cached=False))
 
     async def subscribe(self, channel, callback):
-        await self._client.start_notify(
-            channel, lambda characteristic, data: callback(bytes(data))
-        )
+        await self._client.start_notify(channel, lambda characteristic, data: callback(bytes(data)))
 
     async def prepare_firmware(self):
         import sys
+
         if sys.platform != "darwin":
             await self._client.pair()
 
@@ -70,12 +69,14 @@ class BleTransport:
         for raw_device, advertisement in advertisements.values():
             device_id = f"ble:{raw_device.address}"
             self._devices[device_id] = raw_device
-            result.append(DeviceInfo(
-                id=device_id,
-                name=advertisement.local_name or raw_device.name or "Unnamed device",
-                address=raw_device.address,
-                transport="ble",
-            ))
+            result.append(
+                DeviceInfo(
+                    id=device_id,
+                    name=advertisement.local_name or raw_device.name or "Unnamed device",
+                    address=raw_device.address,
+                    transport="ble",
+                )
+            )
         return result
 
     def create_connection(self, device, disconnected):

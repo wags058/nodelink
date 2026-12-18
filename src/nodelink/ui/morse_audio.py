@@ -1,4 +1,5 @@
 """Optional local audio driven by board-reported Morse edges."""
+
 import io
 import math
 import random
@@ -13,32 +14,34 @@ def sound_wave(kind):
     if kind not in ("press", "release", "tone"):
         raise ValueError("Unknown Morse sound.")
     rate = 48000
-    duration = .1 if kind == "tone" else .025
+    duration = 0.1 if kind == "tone" else 0.025
     rng = random.Random(731 if kind == "press" else 193)
     samples = bytearray()
     for index in range(round(rate * duration)):
         t = index / rate
         if kind == "tone":
-            value = .22 * math.sin(2 * math.pi * 600 * t)
+            value = 0.22 * math.sin(2 * math.pi * 600 * t)
         else:
             # A sounder arm hits its stop: a broadband impact, several
             # damped metal/body resonances, then two small contact bounces.
             pitch_scale = 1.0 if kind == "press" else 1.38
-            impacts = ((0.0, 1.0), (.0013, .22), (.0038, .09))
-            resonances = ((390, .28, 150), (920, .23, 230),
-                          (2180, .16, 380), (4700, .09, 950))
+            impacts = ((0.0, 1.0), (0.0013, 0.22), (0.0038, 0.09))
+            resonances = ((390, 0.28, 150), (920, 0.23, 230), (2180, 0.16, 380), (4700, 0.09, 950))
             value = 0.0
             for delay, strength in impacts:
                 age = t - delay
                 if age < 0:
                     continue
                 attack = min(1.0, age * rate / 3)
-                impact = .46 * rng.uniform(-1, 1) * math.exp(-1700 * age)
-                body = sum(amplitude * math.sin(2 * math.pi * frequency * pitch_scale * age)
-                           * math.exp(-decay * age)
-                           for frequency, amplitude, decay in resonances)
+                impact = 0.46 * rng.uniform(-1, 1) * math.exp(-1700 * age)
+                body = sum(
+                    amplitude
+                    * math.sin(2 * math.pi * frequency * pitch_scale * age)
+                    * math.exp(-decay * age)
+                    for frequency, amplitude, decay in resonances
+                )
                 value += strength * attack * (impact + body)
-            value *= (.75 if kind == "press" else .6) * min(1.0, (duration - t) / .003)
+            value *= (0.75 if kind == "press" else 0.6) * min(1.0, (duration - t) / 0.003)
         samples.extend(struct.pack("<h", round(max(-1, min(1, value)) * 32767)))
     stream = io.BytesIO()
     with wave.open(stream, "wb") as output:
@@ -56,7 +59,9 @@ class QtMorseAudio(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         from pathlib import Path
+
         from PySide6.QtMultimedia import QMediaDevices, QSoundEffect
+
         self._devices = QMediaDevices(self)
         device = self._devices.defaultAudioOutput()
         if device.isNull():
@@ -99,10 +104,12 @@ class QtMorseAudio(QObject):
 
     def _ready(self, kind):
         from PySide6.QtMultimedia import QSoundEffect
+
         return self.effects[kind].status() == QSoundEffect.Status.Ready
 
     def _status_changed(self):
         from PySide6.QtMultimedia import QSoundEffect
+
         if any(effect.status() == QSoundEffect.Status.Error for effect in self.effects.values()):
             self.stop()
             if not self._failed:
@@ -144,6 +151,7 @@ class QtMorseAudio(QObject):
 
 class MorseSound(QObject):
     """Deduplicate reports, gate sounds, and fail silent on missing LED-off reports."""
+
     error = Signal(str)
     output_changed = Signal(str)
 
@@ -151,7 +159,7 @@ class MorseSound(QObject):
         super().__init__(parent)
         self.enabled = False
         self.mode = "clicks"
-        self.volume = .3
+        self.volume = 0.3
         self.suspended = True
         self._backend_factory = backend_factory or QtMorseAudio
         self._backend = None

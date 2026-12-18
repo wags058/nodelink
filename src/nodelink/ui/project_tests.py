@@ -2,9 +2,20 @@
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
 )
+
 from nodelink.ui.widgets import button_row, fill_table, read_only_table, wrapped_label
 
 
@@ -16,14 +27,18 @@ class ProjectTestsPanel(QWidget):
         self._shown_results = None
         self.mode_combo = QComboBox(self)
         self.mode_combo.setAccessibleName("Test suite")
-        for label, value in (("All tests", "all"), ("Unit tests", "unit"),
-                             ("GUI tests", "gui"), ("Hardware tests", "hardware")):
+        for label, value in (
+            ("All tests", "all"),
+            ("Unit tests", "unit"),
+            ("GUI tests", "gui"),
+            ("Hardware tests", "hardware"),
+        ):
             self.mode_combo.addItem(label, value)
         self.include_hardware = QCheckBox("Include hardware tests", self)
         self.address = QLineEdit(self)
         self.address.setPlaceholderText("Exact board Bluetooth address")
         self.address.setAccessibleName("Hardware test board address")
-        self.description = wrapped_label("", self, role='muted')
+        self.description = wrapped_label("", self, role="muted")
         self.readiness = wrapped_label("", self)
         self.readiness.setTextFormat(Qt.TextFormat.PlainText)
         self.run_button = QPushButton("Run suite", self)
@@ -86,7 +101,7 @@ class ProjectTestsPanel(QWidget):
             "unit": "Checks application logic with simulated devices. No board is needed.",
             "gui": "Checks buttons, navigation, and UI behavior in a separate offscreen window. No board is needed.",
             "hardware": "Tests one physical board and changes its LEDs/settings. Disconnect it from NodeLink first. "
-                        "Leave board buttons alone during the run.",
+            "Leave board buttons alone during the run.",
         }
         self.description.setText(descriptions[mode])
         reason = runner.readiness(mode, self.address.text(), self.include_hardware.isChecked())
@@ -101,10 +116,14 @@ class ProjectTestsPanel(QWidget):
         self.progress.setText(runner.status)
         if self._shown_results != runner.results:
             self._shown_results = list(runner.results)
-            fill_table(self.table, (
-                (result.name, result.outcome, result.duration, result.details)
-                for result in runner.results
-            ), tooltips=True)
+            fill_table(
+                self.table,
+                (
+                    (result.name, result.outcome, result.duration, result.details)
+                    for result in runner.results
+                ),
+                tooltips=True,
+            )
         if self._shown_output != runner.output:
             self._shown_output = runner.output
             self.output.setPlainText(runner.output)
@@ -112,8 +131,9 @@ class ProjectTestsPanel(QWidget):
 
     def run_suite(self):
         self.feedback.hide()
-        self.runner.start(self.mode_combo.currentData(), self.address.text(),
-                          self.include_hardware.isChecked())
+        self.runner.start(
+            self.mode_combo.currentData(), self.address.text(), self.include_hardware.isChecked()
+        )
 
     def choose_export(self):
         if not self.runner.results or self.runner.active:

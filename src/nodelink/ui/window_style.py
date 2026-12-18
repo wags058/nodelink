@@ -50,7 +50,9 @@ def apply_native_window_style(window):
         applied = []
         for attribute, value in values:
             encoded = ctypes.c_uint32(value)
-            result = setter(int(window.winId()), attribute, ctypes.byref(encoded), ctypes.sizeof(encoded))
+            result = setter(
+                int(window.winId()), attribute, ctypes.byref(encoded), ctypes.sizeof(encoded)
+            )
             applied.append(result == 0)
         return all(applied)
     except (OSError, AttributeError):

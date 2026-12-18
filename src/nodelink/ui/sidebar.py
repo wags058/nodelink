@@ -2,8 +2,14 @@
 
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-    QPushButton, QVBoxLayout,
+    QAbstractItemView,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QVBoxLayout,
 )
 
 from nodelink.core.contracts import SessionStatus
@@ -108,9 +114,7 @@ class DeviceSidebar(QFrame):
             self.selection_changed.emit(device_id)
 
     def _refresh(self):
-        ids = sorted(self.devices, key=lambda key: (
-            self.devices[key].name.casefold(), key
-        ))
+        ids = sorted(self.devices, key=lambda key: (self.devices[key].name.casefold(), key))
         scroll = self.device_list.verticalScrollBar().value()
         with QSignalBlocker(self.device_list):
             if ids != self._ids:
@@ -145,11 +149,12 @@ class DeviceSidebar(QFrame):
         info = self.sessions.get(self._selected)
         status = info.status if info else SessionStatus.DISCONNECTED
         busy = status in (SessionStatus.CONNECTING, SessionStatus.DISCONNECTING)
-        self.reconnect_button.setEnabled(device is not None and not busy
-                                         and status != SessionStatus.CONNECTED)
-        self.disconnect_button.setEnabled(device is not None and status in (
-            SessionStatus.CONNECTING, SessionStatus.CONNECTED
-        ))
+        self.reconnect_button.setEnabled(
+            device is not None and not busy and status != SessionStatus.CONNECTED
+        )
+        self.disconnect_button.setEnabled(
+            device is not None and status in (SessionStatus.CONNECTING, SessionStatus.CONNECTED)
+        )
         self.disconnect_button.setText(
             "Cancel connection" if status == SessionStatus.CONNECTING else "Disconnect"
         )

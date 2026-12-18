@@ -4,10 +4,13 @@ from nodelink.features._lumaseq_preview_model import PreviewClock, mask_at_step,
 from nodelink.protocols.lumaseq import SequencerMode, SequencerState
 
 
-@pytest.mark.parametrize("mode,expected", [
-    (SequencerMode.CHASE, (1, 2, 4, 8, 1, 2, 4, 8)),
-    (SequencerMode.PAIRS, (5, 10, 5, 10, 5, 10, 5, 10)),
-])
+@pytest.mark.parametrize(
+    "mode,expected",
+    [
+        (SequencerMode.CHASE, (1, 2, 4, 8, 1, 2, 4, 8)),
+        (SequencerMode.PAIRS, (5, 10, 5, 10, 5, 10, 5, 10)),
+    ],
+)
 def test_preview_matches_led_order_and_wraps(mode, expected):
     assert tuple(mask_at_step(mode, step) for step in range(8)) == expected
 
@@ -44,9 +47,13 @@ def test_stop_freezes_time_and_turns_all_preview_indicators_off():
     assert clock.current_mask == 5
 
 
-@pytest.mark.parametrize("mode,interval", [
-    (SequencerMode.PAIRS, 200), (SequencerMode.CHASE, 1000),
-])
+@pytest.mark.parametrize(
+    "mode,interval",
+    [
+        (SequencerMode.PAIRS, 200),
+        (SequencerMode.CHASE, 1000),
+    ],
+)
 def test_new_pattern_or_interval_reanchors_local_preview(mode, interval):
     now = [0.0]
     clock = PreviewClock(lambda: now[0])

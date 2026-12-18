@@ -4,7 +4,10 @@ from collections import deque
 from time import monotonic
 
 from nodelink.features._lumaseq_preview_model import (
-    HISTORY_WINDOW_MS, PreviewFrame, SettingsMarker, Transition,
+    HISTORY_WINDOW_MS,
+    PreviewFrame,
+    SettingsMarker,
+    Transition,
 )
 from nodelink.protocols.lumaseq_timing import newer_timing
 
@@ -79,9 +82,12 @@ class ReportedClock:
             self.missing_reports += missing
             # The exact position of any missing edge is unknown.
             self._append(self._time, None)
-            self._markers.append(SettingsMarker(
-                float(sample.uptime_ms - self._origin), f"{missing} reports missing",
-            ))
+            self._markers.append(
+                SettingsMarker(
+                    float(sample.uptime_ms - self._origin),
+                    f"{missing} reports missing",
+                )
+            )
         self._time = float(sample.uptime_ms - self._origin)
         self.sample = sample
         self._received_at = self._clock()
@@ -97,6 +103,10 @@ class ReportedClock:
 
     def snapshot(self):
         return PreviewFrame(
-            self._time, self._time, self.state, self.current_mask,
-            tuple(self._transitions), tuple(self._markers),
+            self._time,
+            self._time,
+            self.state,
+            self.current_mask,
+            tuple(self._transitions),
+            tuple(self._markers),
         )

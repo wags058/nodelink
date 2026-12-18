@@ -18,7 +18,9 @@ pytestmark = pytest.mark.gui
 @pytest.fixture
 def settings_window(qapp, tmp_path):
     old_theme = qapp.property("nodelinkTheme") or "light"
-    preferences = AppPreferences(QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat))
+    preferences = AppPreferences(
+        QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    )
     apply_theme(qapp, "light")
     controller = FakeController()
     window = MainWindow(controller, load_extensions()[2], preferences=preferences)
@@ -66,10 +68,14 @@ def test_settings_preserve_pending_controls_and_device_feature_selection(qapp, s
     window, controller, preferences = settings_window
     a, b = FakeTransport().devices
     for device in (a, b):
-        controller.session_changed.emit(SessionInfo(
-            device, SessionStatus.CONNECTED,
-            frozenset({"lumaseq.state", "lumaseq.commands"}), ("lumaseq",),
-        ))
+        controller.session_changed.emit(
+            SessionInfo(
+                device,
+                SessionStatus.CONNECTED,
+                frozenset({"lumaseq.state", "lumaseq.commands"}),
+                ("lumaseq",),
+            )
+        )
     initial = SequencerState(SequencerMode.CHASE, True, 200, 1)
     controller.state_changed.emit(a.id, "lumaseq", initial)
     window.select_device(a.id)
@@ -91,8 +97,11 @@ def test_settings_preserve_pending_controls_and_device_feature_selection(qapp, s
     assert controller.calls == []
 
     item = window.sidebar.device_list.currentItem()
-    QTest.mouseClick(window.sidebar.device_list.viewport(), Qt.MouseButton.LeftButton,
-                     pos=window.sidebar.device_list.visualItemRect(item).center())
+    QTest.mouseClick(
+        window.sidebar.device_list.viewport(),
+        Qt.MouseButton.LeftButton,
+        pos=window.sidebar.device_list.visualItemRect(item).center(),
+    )
     assert window.pages.currentWidget() is window.workspaces[a.id]
     assert window.tabs.tabText(window.tabs.currentIndex()) == "LumaSeq"
     assert panel.waveform.timer.isActive()
@@ -118,9 +127,9 @@ def test_saved_dark_mode_is_loaded_by_new_window(qapp, settings_window):
     window.close()
     qapp.processEvents()
     apply_theme(qapp, "light")
-    reopened_preferences = AppPreferences(QSettings(
-        preferences.settings.fileName(), QSettings.Format.IniFormat
-    ))
+    reopened_preferences = AppPreferences(
+        QSettings(preferences.settings.fileName(), QSettings.Format.IniFormat)
+    )
     other_controller = FakeController()
     reopened = MainWindow(other_controller, load_extensions()[2], preferences=reopened_preferences)
     try:

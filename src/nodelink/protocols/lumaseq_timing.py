@@ -1,7 +1,7 @@
 """Versioned, firmware-reported LED transitions; board uptime is not host time."""
 
-from dataclasses import dataclass
 import struct
+from dataclasses import dataclass
 
 from nodelink.protocols.lumaseq import is_newer_revision
 
@@ -33,9 +33,11 @@ class LedTiming:
         return ((self.sequence - previous.sequence) & 0xFFFFFFFF) - 1
 
     def __str__(self):
-        return (f"LED mask: 0x{self.mask:02X} | "
-                f"Running: {'yes' if self.running else 'no'} | "
-                f"Board uptime: {self.uptime_ms} ms | Sequence: {self.sequence}")
+        return (
+            f"LED mask: 0x{self.mask:02X} | "
+            f"Running: {'yes' if self.running else 'no'} | "
+            f"Board uptime: {self.uptime_ms} ms | Sequence: {self.sequence}"
+        )
 
 
 def newer_timing(new, old):
@@ -51,6 +53,8 @@ def diagnose_timing(new, old):
         return ()
     missing = new.missing_since(old)
     if missing:
-        return (f"Missing {missing} LED timing reports between sequences "
-                f"{old.sequence} and {new.sequence}; the waveform leaves a gap.",)
+        return (
+            f"Missing {missing} LED timing reports between sequences "
+            f"{old.sequence} and {new.sequence}; the waveform leaves a gap.",
+        )
     return ()

@@ -43,6 +43,7 @@ def test_timing_reports_and_missing_warnings_stay_with_the_correct_board():
             assert recording.states[-1][2].sequence == 5
         finally:
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -61,6 +62,7 @@ def test_optional_timing_failure_does_not_disconnect_controls(fault):
             assert len(transport.connections["fake:a"].writes) == 1
         finally:
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -80,6 +82,7 @@ def test_reconnect_accepts_reset_board_timestamp_and_sequence():
             assert recording.states[-1][2].uptime_ms == 1000
         finally:
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -97,8 +100,10 @@ def test_older_read_cannot_replace_a_newer_notification():
                     connection.emit_timing(3, 1400, 4)
                     return timing_packet(2, 1200, 2)
                 return await read(channel)
+
             connection.read = stale_read
             return connection
+
         transport.create_connection = create_with_stale_read
         hub = DeviceHub({"fake": transport}, load_extensions()[1], recording.events())
         try:
@@ -106,8 +111,10 @@ def test_older_read_cannot_replace_a_newer_notification():
             await hub.connect("fake:a")
             await wait_until(lambda: len(recording.states) == 3)
             assert recording.states[-1][2].sequence == 3
-            assert not any(getattr(state, "sequence", None) == 2
-                           for device, profile, state in recording.states)
+            assert not any(
+                getattr(state, "sequence", None) == 2 for device, profile, state in recording.states
+            )
         finally:
             await hub.close()
+
     asyncio.run(scenario())

@@ -1,14 +1,18 @@
 """Read-only firmware identity used to validate update compatibility."""
+
 import json
 from dataclasses import dataclass
+
 from nodelink.core.contracts import DeviceProfile
-from nodelink.firmware.package import INFO_SERVICE, INFO_CHANNEL, version_tuple
+from nodelink.firmware.package import INFO_CHANNEL, INFO_SERVICE, version_tuple
+
 
 @dataclass(frozen=True)
 class FirmwareInfo:
     application: str
     board: str
     version: str
+
 
 def decode(data):
     value = json.loads(data)
@@ -20,10 +24,16 @@ def decode(data):
     version_tuple(fields[2])
     return FirmwareInfo(*fields)
 
+
 PROFILE = DeviceProfile(
-    id="firmware.info", title="Firmware", service=INFO_SERVICE,
-    state_channel=INFO_CHANNEL, command_channel=None,
-    capabilities=frozenset({"firmware.info"}), decode=decode,
-    is_newer=lambda new, old: new != old, fatal_state_errors=False,
+    id="firmware.info",
+    title="Firmware",
+    service=INFO_SERVICE,
+    state_channel=INFO_CHANNEL,
+    command_channel=None,
+    capabilities=frozenset({"firmware.info"}),
+    decode=decode,
+    is_newer=lambda new, old: new != old,
+    fatal_state_errors=False,
     notify=False,
 )

@@ -45,16 +45,26 @@ def test_complete_default_suite_restores_original_and_cleans_ownership():
         finally:
             await manager.close()
             await hub.close()
+
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("fault, expected", [
-    ("wrong_pattern", "Fail"), ("timing_error_ms", "Fail"), ("drop_every", "Inconclusive"),
-])
+@pytest.mark.parametrize(
+    "fault, expected",
+    [
+        ("wrong_pattern", "Fail"),
+        ("timing_error_ms", "Fail"),
+        ("drop_every", "Inconclusive"),
+    ],
+)
 def test_observed_faults_and_missing_reports_have_distinct_verdicts(fault, expected):
     async def scenario():
         transport = SuiteTransport()
-        setattr(transport, fault, 30 if fault == "timing_error_ms" else 3 if fault == "drop_every" else True)
+        setattr(
+            transport,
+            fault,
+            30 if fault == "timing_error_ms" else 3 if fault == "drop_every" else True,
+        )
         hub, manager, transport, updates = await setup(transport)
         try:
             report = await manager.run("fake:a", OPTIONS, "run")
@@ -65,6 +75,7 @@ def test_observed_faults_and_missing_reports_have_distinct_verdicts(fault, expec
         finally:
             await manager.close()
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -94,6 +105,7 @@ def test_cancel_restores_settings_and_blocks_only_the_claimed_board():
             gate.set()
             await manager.close()
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -110,6 +122,7 @@ def test_command_error_aborts_and_still_confirms_restoration():
         finally:
             await manager.close()
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -120,7 +133,9 @@ def test_disconnection_does_not_claim_restoration_or_write_to_a_new_session():
         original_connection.gate = asyncio.Event()
         try:
             task = asyncio.create_task(manager.run("fake:a", OPTIONS, "run"))
-            await wait_until(lambda: original_connection.running and original_connection.interval == 100)
+            await wait_until(
+                lambda: original_connection.running and original_connection.interval == 100
+            )
             await hub.disconnect("fake:a")
             report = await task
             assert report.verdict == "Inconclusive"
@@ -133,6 +148,7 @@ def test_disconnection_does_not_claim_restoration_or_write_to_a_new_session():
         finally:
             await manager.close()
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -150,6 +166,7 @@ def test_restoration_rejection_is_a_visible_failure():
         finally:
             await manager.close()
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -170,6 +187,7 @@ def test_manager_shutdown_cancels_and_restores_before_connections_close():
         finally:
             await manager.close()
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -178,15 +196,21 @@ def test_two_boards_can_run_independently_including_an_originally_stopped_board(
         hub, manager, transport, updates = await setup(both=True)
         try:
             reports = await asyncio.gather(
-                manager.run("fake:a", OPTIONS, "a"), manager.run("fake:b", OPTIONS, "b"),
+                manager.run("fake:a", OPTIONS, "a"),
+                manager.run("fake:b", OPTIONS, "b"),
             )
             assert all(report.verdict == "Pass" for report in reports)
             for connection in transport.connections.values():
-                assert (connection.mode, connection.running, connection.interval) == connection.original
+                assert (
+                    connection.mode,
+                    connection.running,
+                    connection.interval,
+                ) == connection.original
             assert not hub._listeners and not hub._command_owners
         finally:
             await manager.close()
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -202,6 +226,7 @@ def test_an_inflight_manual_batch_finishes_before_original_settings_are_saved():
                 entered.set()
                 await release.wait()
             await write(channel, payload)
+
         connection.write = delayed
         try:
             packets = (bytes([1, 0, 0]), bytes([3, 144, 1]), bytes([2, 1, 0]))
@@ -214,11 +239,16 @@ def test_an_inflight_manual_batch_finishes_before_original_settings_are_saved():
             report = await suite
             assert report.verdict == "Pass"
             assert report.original.fields == (0, True, 400)
-            assert (connection.mode, connection.running, connection.interval) == report.original.fields
+            assert (
+                connection.mode,
+                connection.running,
+                connection.interval,
+            ) == report.original.fields
         finally:
             release.set()
             await manager.close()
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -232,10 +262,13 @@ def test_no_timing_data_produces_inconclusive_checks_and_attempts_restoration():
             assert report.verdict == "Inconclusive"
             checks = report.results[1:-1]
             assert len(checks) == 2
-            assert all(result.verdict == Verdict.INCONCLUSIVE and result.sample_count == 0
-                       for result in checks)
+            assert all(
+                result.verdict == Verdict.INCONCLUSIVE and result.sample_count == 0
+                for result in checks
+            )
             assert report.results[-1].verdict == Verdict.PASS
         finally:
             await manager.close()
             await hub.close()
+
     asyncio.run(scenario())

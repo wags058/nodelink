@@ -35,9 +35,7 @@ def test_multiple_boards_keep_state_and_commands_isolated():
             assert recording.states[-1][2].interval_ms == 600
 
             await hub.send_command("fake:a", "lumaseq", b"\x02\x00\x00")
-            assert transport.connections["fake:a"].writes == [
-                (COMMAND_UUID, b"\x02\x00\x00")
-            ]
+            assert transport.connections["fake:a"].writes == [(COMMAND_UUID, b"\x02\x00\x00")]
             assert transport.connections["fake:b"].writes == []
 
             await hub.disconnect("fake:a")
@@ -46,6 +44,7 @@ def test_multiple_boards_keep_state_and_commands_isolated():
         finally:
             await hub.close()
         assert all(connection.closed for connection in transport.connections.values())
+
     asyncio.run(scenario())
 
 
@@ -61,6 +60,7 @@ def test_duplicate_connect_does_not_create_another_client():
             assert transport.created == 1
         finally:
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -78,6 +78,7 @@ def test_cancel_during_connection_cleans_up():
             assert hub.sessions["fake:a"].status == SessionStatus.DISCONNECTED
         finally:
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -89,13 +90,12 @@ def test_client_construction_failure_does_not_strand_session():
         try:
             await hub.scan()
             await hub.connect("fake:a")
-            await wait_until(
-                lambda: hub.sessions["fake:a"].status == SessionStatus.FAILED
-            )
+            await wait_until(lambda: hub.sessions["fake:a"].status == SessionStatus.FAILED)
             assert "Client construction failed" in recording.errors[-1]
             assert not hub._tasks
         finally:
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -107,13 +107,12 @@ def test_invalid_firmware_packet_reports_failure_and_disconnects():
         try:
             await hub.scan()
             await hub.connect("fake:a")
-            await wait_until(
-                lambda: hub.sessions["fake:a"].status == SessionStatus.FAILED
-            )
+            await wait_until(lambda: hub.sessions["fake:a"].status == SessionStatus.FAILED)
             assert transport.connections["fake:a"].closed
             assert recording.errors
         finally:
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -125,14 +124,13 @@ def test_unrecognized_firmware_can_connect_without_lumaseq_profile():
         try:
             await hub.scan()
             await hub.connect("fake:a")
-            await wait_until(
-                lambda: hub.sessions["fake:a"].status == SessionStatus.CONNECTED
-            )
+            await wait_until(lambda: hub.sessions["fake:a"].status == SessionStatus.CONNECTED)
             assert hub.sessions["fake:a"].capabilities == frozenset()
             assert hub.sessions["fake:a"].profile_ids == ()
             assert recording.states == []
         finally:
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -145,6 +143,7 @@ def test_discovery_failure_clears_busy_state():
         assert recording.scanning == [True, False]
         assert "Radio unavailable" in recording.errors[-1]
         await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -158,7 +157,9 @@ def test_cancel_before_connection_task_starts_clears_session():
         assert not hub._tasks
         assert hub.sessions["fake:a"].status == SessionStatus.DISCONNECTED
         await hub.close()
+
     asyncio.run(scenario())
+
 
 def test_saved_device_resolves_and_connects_without_manual_scan():
     async def scenario():
@@ -174,6 +175,7 @@ def test_saved_device_resolves_and_connects_without_manual_scan():
             assert recording.scanning == [True, False]
         finally:
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -194,6 +196,7 @@ def test_missing_saved_device_reports_failure_and_can_be_retried():
             assert hub.sessions[device.id].status == SessionStatus.CONNECTED
         finally:
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -202,9 +205,11 @@ def test_reconnect_waits_for_scan_and_can_be_cancelled_during_discovery():
         transport = FakeTransport()
         original_discover = transport.discover
         gate = asyncio.Event()
+
         async def discover():
             await gate.wait()
             return await original_discover()
+
         transport.discover = discover
         hub, recording = make_hub(transport)
         scan = asyncio.create_task(hub.scan())
@@ -224,6 +229,7 @@ def test_reconnect_waits_for_scan_and_can_be_cancelled_during_discovery():
             gate.set()
             await scan
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -239,10 +245,12 @@ def test_repeated_disconnect_waits_for_cleanup_without_cancelling_it_again():
             await wait_until(lambda: len(recording.states) == 1)
             connection = transport.connections["fake:a"]
             original_close = connection.close
+
             async def close():
                 closing.set()
                 await gate.wait()
                 await original_close()
+
             connection.close = close
             first = asyncio.create_task(hub.disconnect("fake:a"))
             await closing.wait()
@@ -256,4 +264,5 @@ def test_repeated_disconnect_waits_for_cleanup_without_cancelling_it_again():
         finally:
             gate.set()
             await hub.close()
+
     asyncio.run(scenario())

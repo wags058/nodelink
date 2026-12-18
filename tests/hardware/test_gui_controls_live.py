@@ -7,7 +7,10 @@ from PySide6.QtTest import QTest
 from nodelink.app import load_extensions
 from nodelink.core.contracts import SessionStatus
 from nodelink.protocols.lumaseq import (
-    SequencerMode, encode_interval, encode_mode, encode_running,
+    SequencerMode,
+    encode_interval,
+    encode_mode,
+    encode_running,
 )
 from nodelink.transports.ble import BleConnection
 from nodelink.ui.controller import AppController
@@ -47,18 +50,23 @@ def test_gui_commands_notifications_and_reconnect(qapp, request, monkeypatch):
         return window.workspaces[device_id].panels["lumaseq"]
 
     def wait_fields(mode, running, interval):
-        wait_for(lambda: (
-            capture.value is not None
-            and capture.value.fields == (mode, running, interval)
-        ))
+        wait_for(
+            lambda: capture.value is not None and capture.value.fields == (mode, running, interval)
+        )
 
     try:
         controller.scan()
+
         def selected_id():
-            return next((
-                device.id for device in window.connections.devices.values()
-                if device.address.casefold() == address.casefold()
-            ), None)
+            return next(
+                (
+                    device.id
+                    for device in window.connections.devices.values()
+                    if device.address.casefold() == address.casefold()
+                ),
+                None,
+            )
+
         wait_for(lambda: selected_id() is not None)
         device_id = selected_id()
         window.connections.device_combo.setCurrentIndex(
@@ -78,9 +86,7 @@ def test_gui_commands_notifications_and_reconnect(qapp, request, monkeypatch):
         wait_for(lambda: panel.controls.start_button.isEnabled())
 
         def select_other_settings(mode, interval):
-            next_mode = (
-                SequencerMode.PAIRS if mode == SequencerMode.CHASE else SequencerMode.CHASE
-            )
+            next_mode = SequencerMode.PAIRS if mode == SequencerMode.CHASE else SequencerMode.CHASE
             next_interval = interval + 100 if interval < 1000 else interval - 100
             QTest.keyClick(
                 panel.controls.mode_combo,
@@ -98,8 +104,10 @@ def test_gui_commands_notifications_and_reconnect(qapp, request, monkeypatch):
             wait_fields(mode, True, interval)
             assert panel.waveform.model.state.fields == (mode, True, interval)
             wait_for(lambda: len(successful_writes) >= before + 3)
-            assert successful_writes[before:before + 3] == [
-                encode_mode(mode), encode_interval(interval), encode_running(True),
+            assert successful_writes[before : before + 3] == [
+                encode_mode(mode),
+                encode_interval(interval),
+                encode_running(True),
             ]
 
         before = len(successful_writes)
@@ -148,19 +156,18 @@ def test_gui_commands_notifications_and_reconnect(qapp, request, monkeypatch):
         try:
             if original is not None:
                 if not connected():
-                    wait_for(lambda: window.sessions[device_id].status in (
-                        SessionStatus.DISCONNECTED, SessionStatus.FAILED
-                    ))
+                    wait_for(
+                        lambda: (
+                            window.sessions[device_id].status
+                            in (SessionStatus.DISCONNECTED, SessionStatus.FAILED)
+                        )
+                    )
                     connect_selected()
                 controller.send_command(device_id, "lumaseq", encode_mode(original.mode))
                 wait_for(lambda: capture.value.mode == original.mode)
-                controller.send_command(
-                    device_id, "lumaseq", encode_interval(original.interval_ms)
-                )
+                controller.send_command(device_id, "lumaseq", encode_interval(original.interval_ms))
                 wait_for(lambda: capture.value.interval_ms == original.interval_ms)
-                controller.send_command(
-                    device_id, "lumaseq", encode_running(original.running)
-                )
+                controller.send_command(device_id, "lumaseq", encode_running(original.running))
                 wait_fields(original.mode, original.running, original.interval_ms)
         finally:
             window.close()

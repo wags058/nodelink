@@ -3,7 +3,11 @@ import struct
 import pytest
 
 from nodelink.protocols.lumaseq import (
-    INTERVALS_MS, SequencerMode, encode_interval, encode_mode, encode_running,
+    INTERVALS_MS,
+    SequencerMode,
+    encode_interval,
+    encode_mode,
+    encode_running,
 )
 
 

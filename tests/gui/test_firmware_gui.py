@@ -1,6 +1,7 @@
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
+
 from nodelink.app import load_extensions
 from nodelink.core.contracts import SessionInfo, SessionStatus
 from nodelink.firmware.package import SMP_SERVICE, TARGET
@@ -9,9 +10,13 @@ from nodelink.ui.window import MainWindow
 from tests.fakes import FakeTransport
 from tests.gui.test_window import FakeController
 from tests.unit.test_firmware import package_file
+
 pytestmark = pytest.mark.gui
 
-def test_initial_flash_is_reachable_without_ble_or_confirmation_checkbox(qapp, tmp_path, monkeypatch):
+
+def test_initial_flash_is_reachable_without_ble_or_confirmation_checkbox(
+    qapp, tmp_path, monkeypatch
+):
     controller = FakeController()
     window = MainWindow(controller, load_extensions()[2])
     try:
@@ -41,20 +46,36 @@ def test_initial_flash_is_reachable_without_ble_or_confirmation_checkbox(qapp, t
         window.close()
         qapp.processEvents()
 
+
 def test_firmware_page_retains_results_across_reboot(qapp):
     controller = FakeController()
     window = MainWindow(controller, load_extensions()[2])
     device = FakeTransport().devices[0]
-    info = SessionInfo(device, SessionStatus.CONNECTED, frozenset({"firmware.info"}),
-                       ("firmware.info",), (SMP_SERVICE,))
+    info = SessionInfo(
+        device,
+        SessionStatus.CONNECTED,
+        frozenset({"firmware.info"}),
+        ("firmware.info",),
+        (SMP_SERVICE,),
+    )
     try:
         controller.session_changed.emit(info)
-        controller.state_changed.emit(device.id, "firmware.info", FirmwareInfo("lumaseq", TARGET, "1.0.0+0"))
+        controller.state_changed.emit(
+            device.id, "firmware.info", FirmwareInfo("lumaseq", TARGET, "1.0.0+0")
+        )
         panel = window.workspaces[device.id].panels["firmware"]
         assert panel.check.isEnabled()
         assert "1.0.0" in panel.identity.text()
-        controller.firmware.record({"device_id": device.id, "phase": "reconnect", "message": "Reconnecting...",
-                                    "active": True, "cancellable": False, "progress": 100})
+        controller.firmware.record(
+            {
+                "device_id": device.id,
+                "phase": "reconnect",
+                "message": "Reconnecting...",
+                "active": True,
+                "cancellable": False,
+                "progress": 100,
+            }
+        )
         controller.session_changed.emit(SessionInfo(device, SessionStatus.DISCONNECTED))
         assert any(window.tabs.tabData(i) == "firmware" for i in range(window.tabs.count()))
         assert not panel.cancel.isEnabled()
@@ -121,7 +142,9 @@ def test_jlink_download_flashes_only_the_selected_probe(qapp, tmp_path, monkeypa
         assert page.program.isEnabled()
         downloads, flashed = [], []
         monkeypatch.setattr(window.releases, "download", lambda key: downloads.append(key) or True)
-        monkeypatch.setattr(window.wired, "flash", lambda serial: flashed.append((serial, window.wired.package)))
+        monkeypatch.setattr(
+            window.wired, "flash", lambda serial: flashed.append((serial, window.wired.package))
+        )
         path = str(package_file(tmp_path))
         QTest.mouseClick(page.program, Qt.MouseButton.LeftButton)
         assert downloads == [page.KEY]
@@ -141,6 +164,7 @@ def test_jlink_download_flashes_only_the_selected_probe(qapp, tmp_path, monkeypa
 
 def test_wired_flash_accepts_no_checkbox_and_keeps_connection_guard(qapp, tmp_path, monkeypatch):
     from PySide6.QtCore import QSettings
+
     from nodelink.ui.firmware import WiredFlasher
 
     blocked = [""]

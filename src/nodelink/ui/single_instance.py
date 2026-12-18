@@ -4,7 +4,7 @@ import getpass
 import hashlib
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QLockFile, QStandardPaths, Signal
+from PySide6.QtCore import QLockFile, QObject, QStandardPaths, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 
@@ -15,7 +15,9 @@ class SingleInstance(QObject):
         super().__init__(parent)
         user_key = hashlib.sha256(getpass.getuser().encode()).hexdigest()[:16]
         self.name = name or f"nodelink-{user_key}"
-        directory = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.TempLocation))
+        directory = Path(
+            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.TempLocation)
+        )
         self.lock = QLockFile(str(directory / f"{self.name}.lock"))
         self.lock.setStaleLockTime(0)
         self.server = QLocalServer(self)

@@ -18,10 +18,17 @@ def test_invalid_saved_records_are_ignored(tmp_path):
     store = DeviceStore(QSettings(str(tmp_path / "devices.ini"), QSettings.Format.IniFormat))
     store.settings.setValue(store.KEY, "invalid json")
     assert store.load() == []
-    store.settings.setValue(store.KEY, json.dumps([
-        {"id": "missing fields"}, {"id": 7}, None,
-        {"id": "fake:a", "name": "Board A", "address": "A", "transport": "fake"},
-    ]))
+    store.settings.setValue(
+        store.KEY,
+        json.dumps(
+            [
+                {"id": "missing fields"},
+                {"id": 7},
+                None,
+                {"id": "fake:a", "name": "Board A", "address": "A", "transport": "fake"},
+            ]
+        ),
+    )
     assert store.load() == [FakeTransport().devices[0]]
 
 
@@ -54,6 +61,7 @@ def test_unknown_saved_appearance_falls_back_to_light(tmp_path):
 
 def test_invalid_appearance_is_rejected(tmp_path):
     import pytest
+
     from nodelink.ui.preferences import AppPreferences
 
     settings = QSettings(str(tmp_path / "preferences.ini"), QSettings.Format.IniFormat)

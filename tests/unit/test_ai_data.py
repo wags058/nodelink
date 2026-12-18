@@ -5,12 +5,23 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
-from nodelink.ai.data import COLUMNS, Row, load_recording, load_recordings, make_windows, prepare_data, write_row
+# Guard the optional NumPy dependency before importing the data module.
+from nodelink.ai.data import (  # noqa: E402
+    COLUMNS,
+    Row,
+    load_recording,
+    load_recordings,
+    make_windows,
+    prepare_data,
+    write_row,
+)
 
 
 def rows(count=180, *, device="board:a", recording="session"):
-    return [Row(recording, device, i, i * 1000, (20 + i / 100, 3 + i / 100000, -65 + i % 5))
-            for i in range(count)]
+    return [
+        Row(recording, device, i, i * 1000, (20 + i / 100, 3 + i / 100000, -65 + i % 5))
+        for i in range(count)
+    ]
 
 
 def save(path, samples):
@@ -23,13 +34,16 @@ def save(path, samples):
 
 
 def test_csv_round_trip_preserves_missing_and_valid_zero(tmp_path):
-    samples = [Row("session", "board:a", 1, 1000, (0., 3., -65.)),
-               Row("session", "board:a", 2, 2000, (None, 3., None))]
+    samples = [
+        Row("session", "board:a", 1, 1000, (0.0, 3.0, -65.0)),
+        Row("session", "board:a", 2, 2000, (None, 3.0, None)),
+    ]
     assert load_recording(save(tmp_path / "data.csv", samples)) == samples
 
 
-@pytest.mark.parametrize("values", [(float("nan"), 3, -65), (20, 0, -65),
-                                    (20, 3, 127), (151, 3, -65)])
+@pytest.mark.parametrize(
+    "values", [(float("nan"), 3, -65), (20, 0, -65), (20, 3, 127), (151, 3, -65)]
+)
 def test_csv_rejects_invalid_readings(tmp_path, values):
     with pytest.raises(ValueError, match="line"):
         load_recording(save(tmp_path / "bad.csv", [Row("s", "a", 1, 1000, values)]))
@@ -60,10 +74,10 @@ def test_windows_do_not_cross_missing_data_or_recording_boundaries():
 
 
 def test_scaling_floor_does_not_amplify_constant_channels():
-    samples = [Row("s", "a", i, i * 1000, (25., 3., -65.)) for i in range(150)]
+    samples = [Row("s", "a", i, i * 1000, (25.0, 3.0, -65.0)) for i in range(150)]
     data = prepare_data(samples)
-    assert data["scale"] == pytest.approx([.25, .005, 1])
-    assert np.max(np.abs(data["train"])) < .001
+    assert data["scale"] == pytest.approx([0.25, 0.005, 1])
+    assert np.max(np.abs(data["train"])) < 0.001
 
 
 def test_duplicate_recordings_and_mixed_devices_are_rejected(tmp_path):

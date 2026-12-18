@@ -32,9 +32,7 @@ def test_lumaseq_reads_notifications_rejection_and_reconnect(request):
             initial = PROFILE.decode(await connection.read(STATE_UUID))
             notifications = asyncio.Queue()
             await connection.subscribe(STATE_UUID, notifications.put_nowait)
-            notification = PROFILE.decode(
-                await asyncio.wait_for(notifications.get(), timeout=5)
-            )
+            notification = PROFILE.decode(await asyncio.wait_for(notifications.get(), timeout=5))
             assert notification == initial
 
             with pytest.raises(BleakError):

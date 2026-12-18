@@ -87,16 +87,15 @@ def test_history_is_bounded_and_device_clocks_remain_independent():
     assert b.current_mask == 10
 
 
-
 def test_viewport_advances_between_reports_without_fabricating_led_history():
     now = [0.0]
     model = ReportedClock(lambda: now[0])
     model.observe(settings(interval=500))
     model.observe_timing(LedTiming(1, True, 1, 1000))
-    now[0] = .5
+    now[0] = 0.5
     model.observe_timing(LedTiming(2, True, 2, 1500))
     frame = model.snapshot()
-    now[0] = .75
+    now[0] = 0.75
     assert model.view_time_ms == pytest.approx(750)
     assert model.snapshot() == frame
     assert model.sample.sequence == 2
@@ -108,12 +107,12 @@ def test_late_reports_do_not_move_the_viewport_backwards_and_stop_freezes_it():
     model = ReportedClock(lambda: now[0])
     model.observe(settings(interval=500))
     model.observe_timing(LedTiming(1, True, 1, 1000))
-    now[0] = .7
+    now[0] = 0.7
     before = model.view_time_ms
     model.observe_timing(LedTiming(2, True, 2, 1500))
     assert model.view_time_ms == before
     assert model.snapshot().time_ms == 500
-    now[0] = .9
+    now[0] = 0.9
     assert model.view_time_ms == pytest.approx(900)
     model.observe_timing(LedTiming(0, False, 3, 1800))
     frozen = model.view_time_ms

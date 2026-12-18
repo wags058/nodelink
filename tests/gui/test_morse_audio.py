@@ -12,17 +12,23 @@ pytestmark = pytest.mark.gui
 
 class Backend(QObject):
     error = Signal(str)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.calls = []
+
     def set_volume(self, value):
         self.calls.append(("volume", value))
+
     def press(self):
         self.calls.append(("press",))
+
     def release(self):
         self.calls.append(("release",))
+
     def tone(self, enabled):
         self.calls.append(("tone", enabled))
+
     def stop(self):
         self.calls.append(("stop",))
 
@@ -64,7 +70,7 @@ def test_beep_mode_mute_volume_and_hide_silence_immediately(qapp):
     sound.set_volume(0)
     assert backend.calls[-1] == ("volume", 0)
     sound.set_volume(45)
-    assert backend.calls[-1] == ("volume", .45)
+    assert backend.calls[-1] == ("volume", 0.45)
     sound.report((1, 0, 1), 4, 150)
     sound.set_enabled(False)
     assert backend.calls[-1] == ("stop",)
@@ -92,6 +98,7 @@ def test_missing_led_off_report_cannot_leave_a_continuous_beep(qapp):
 def test_audio_failure_is_reported_without_affecting_morse_and_can_be_retried(qapp):
     def unavailable(parent):
         raise RuntimeError("No output")
+
     sound = MorseSound(backend_factory=unavailable)
     failures = []
     sound.error.connect(failures.append)
@@ -123,7 +130,7 @@ def test_audio_controls_and_numeric_speed_follow_the_reported_board(qapp):
     assert backend.calls.count(("press",)) == 1
     panel.volume.setValue(45)
     assert panel.volume_value.text() == "45%"
-    assert backend.calls[-1] == ("volume", .45)
+    assert backend.calls[-1] == ("volume", 0.45)
     panel.sound_style.setCurrentIndex(1)
     assert backend.calls[-1] == ("tone", True)
     panel.stop.click()
@@ -139,6 +146,7 @@ def test_audio_controls_and_numeric_speed_follow_the_reported_board(qapp):
 
 def test_sound_settings_are_interactive_while_muted_and_after_audio_failure(qapp):
     from PySide6.QtCore import Qt
+
     panel, controller, device = playing_panel(qapp)
     panel.show()
     qapp.processEvents()
@@ -153,10 +161,10 @@ def test_sound_settings_are_interactive_while_muted_and_after_audio_failure(qapp
     QTest.keyClick(panel.volume, Qt.Key.Key_Right)
     assert panel.volume.value() == 31
     assert panel.volume_value.text() == "31%"
-    assert panel.audio.volume == .31 and panel.audio._backend is None
+    assert panel.audio.volume == 0.31 and panel.audio._backend is None
     panel.sound_toggle.setChecked(True)
     backend = panel.audio._backend
-    assert backend.calls[0] == ("volume", .31)
+    assert backend.calls[0] == ("volume", 0.31)
     backend.error.emit("Device removed")
     assert not panel.sound_toggle.isChecked()
     assert panel.sound_style.isEnabled() and panel.volume.isEnabled()

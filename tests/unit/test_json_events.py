@@ -18,13 +18,22 @@ def test_reader_waits_for_complete_lines_and_keeps_processes_separate():
     assert first.feed(b'{"progress":') == []
     assert second.feed(b'{"message":"ready"}\r\n') == [{"message": "ready"}]
     assert first.feed(b'20}\n{"progress":30}') == [{"progress": 20}]
-    assert first.feed(b'\n') == [{"progress": 30}]
+    assert first.feed(b"\n") == [{"progress": 30}]
 
 
-@pytest.mark.parametrize("noise", [
-    b"library diagnostics", b"{malformed", b"null", b"[]", b"42", b'"text"',
-    b'{"message":"\xff"}', b"",
-])
+@pytest.mark.parametrize(
+    "noise",
+    [
+        b"library diagnostics",
+        b"{malformed",
+        b"null",
+        b"[]",
+        b"42",
+        b'"text"',
+        b'{"message":"\xff"}',
+        b"",
+    ],
+)
 def test_reader_ignores_non_event_output_and_recovers(noise):
     reader = JsonLineReader()
     assert reader.feed(noise + b'\n{"complete":true}\n') == [{"complete": True}]

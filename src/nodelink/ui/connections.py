@@ -3,8 +3,16 @@
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QComboBox, QCompleter, QFrame, QHBoxLayout, QLabel, QPushButton,
-    QGraphicsDropShadowEffect, QSizePolicy, QVBoxLayout, QWidget,
+    QComboBox,
+    QCompleter,
+    QFrame,
+    QGraphicsDropShadowEffect,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
 )
 
 from nodelink.core.contracts import SessionStatus
@@ -56,9 +64,7 @@ class ConnectionsPage(QWidget):
         self.device_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.device_combo.setPlaceholderText("Scan, then select a device")
         self.device_combo.lineEdit().setPlaceholderText("Scan, then select a device")
-        self.device_combo.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-        )
+        self.device_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         completer = self.device_combo.completer()
         completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
         completer.setFilterMode(Qt.MatchFlag.MatchContains)
@@ -66,16 +72,18 @@ class ConnectionsPage(QWidget):
         self.device_combo.currentIndexChanged.connect(self._update_actions)
         self.device_combo.editTextChanged.connect(self._update_actions)
         self.selection_note = wrapped_label(
-            "This device is already connected. Select it in the sidebar.", card, role='muted',
+            "This device is already connected. Select it in the sidebar.",
+            card,
+            role="muted",
         )
         self.selection_note.hide()
-        self.summary = wrapped_label("", card, role='muted')
+        self.summary = wrapped_label("", card, role="muted")
         self.summary.hide()
         card_layout.addLayout(heading)
         card_layout.addWidget(self.device_combo)
         card_layout.addWidget(self.selection_note)
         card_layout.addWidget(self.summary)
-        self.error_label = wrapped_label("", self, role='errorMessage')
+        self.error_label = wrapped_label("", self, role="errorMessage")
         self.error_label.hide()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 30, 32, 28)
@@ -121,7 +129,8 @@ class ConnectionsPage(QWidget):
         self.summary.show()
         self.summary.setText(
             f"{len(devices)} device(s) found. Select one from the dropdown."
-            if devices else "No devices found. Check that the board is advertising and scan again."
+            if devices
+            else "No devices found. Check that the board is advertising and scan again."
         )
         self._update_actions()
 
@@ -154,8 +163,8 @@ class ConnectionsPage(QWidget):
         self.connect_button.setVisible(not connected)
         self.selection_note.setVisible(connected)
         self.connect_button.setEnabled(
-            device_id is not None and not self._scanning
-            and status not in (
-                SessionStatus.CONNECTING, SessionStatus.CONNECTED, SessionStatus.DISCONNECTING
-            )
+            device_id is not None
+            and not self._scanning
+            and status
+            not in (SessionStatus.CONNECTING, SessionStatus.CONNECTED, SessionStatus.DISCONNECTING)
         )

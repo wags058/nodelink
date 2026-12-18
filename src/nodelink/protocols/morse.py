@@ -1,10 +1,9 @@
 """Morse streaming protocol: bounded BLE packets, no message-size field or cap."""
-from dataclasses import dataclass
-from enum import IntEnum
+
 import struct
 import unicodedata
-
-from nodelink.protocols.lumaseq import is_newer_revision
+from dataclasses import dataclass
+from enum import IntEnum
 
 SERVICE_UUID = "8e7b0005-6c3a-4d2f-9b51-2e8f0a6c4d90"
 COMMAND_UUID = "8e7b0006-6c3a-4d2f-9b51-2e8f0a6c4d90"
@@ -12,7 +11,7 @@ STATE_UUID = "8e7b0007-6c3a-4d2f-9b51-2e8f0a6c4d90"
 PLAYBACK_UUID = "8e7b0008-6c3a-4d2f-9b51-2e8f0a6c4d90"
 CHUNK_SIZE = 15
 CAPACITY = 64
-UINT32_MASK = 0xffffffff
+UINT32_MASK = 0xFFFFFFFF
 MORSE_CODES = {
     "0": "-----",
     "1": ".----",
@@ -65,7 +64,7 @@ MORSE_CODES = {
     "+": ".-.-.",
     "-": "-....-",
     "_": "..--.-",
-    "\"": ".-..-.",
+    '"': ".-..-.",
     "$": "...-..-",
     "@": ".--.-.",
 }
@@ -96,7 +95,8 @@ class MorseState:
         if len(payload) != 20:
             raise ValueError("Morse state must contain 20 bytes.")
         version, status, mask, free, run_id, accepted, completed, revision = struct.unpack(
-            "<BBBBIIII", payload)
+            "<BBBBIIII", payload
+        )
         if version != 1 or mask not in (0, 1, 4) or free > CAPACITY:
             raise ValueError("Unsupported or invalid Morse state.")
         if ((accepted - completed) & UINT32_MASK) > CAPACITY + 1:
@@ -122,7 +122,8 @@ class MorsePlayback:
         if len(payload) != 16:
             raise ValueError("Morse playback position must contain 16 bytes.")
         version, status, mask, symbol, run_id, character, revision = struct.unpack(
-            "<BBBBIII", payload)
+            "<BBBBIII", payload
+        )
         if version != 1 or mask not in (0, 1, 4) or symbol > 6:
             raise ValueError("Invalid Morse playback position.")
         return cls(Status(status), mask, symbol, run_id, character, revision)
@@ -198,7 +199,8 @@ def start_packet(run_id, unit_ms):
 
 def data_packet(run_id, data):
     if not 1 <= len(data) <= CHUNK_SIZE or any(
-            byte != 32 and chr(byte) not in SUPPORTED for byte in data):
+        byte != 32 and chr(byte) not in SUPPORTED for byte in data
+    ):
         raise ValueError("Invalid Morse chunk.")
     return struct.pack("<BI", 2, run_id) + data
 

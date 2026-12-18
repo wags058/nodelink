@@ -56,7 +56,9 @@ class LumaSeqPanel(FeaturePanel):
         )
         self.waveform = LumaSeqWaveform(content)
         note = wrapped_label(
-            "Choose settings, then press Start. Timing source is shown above the waveform.", content, role='muted',
+            "Choose settings, then press Start. Timing source is shown above the waveform.",
+            content,
+            role="muted",
         )
         layout = QVBoxLayout(content)
         layout.setContentsMargins(20, 16, 20, 16)
@@ -71,9 +73,7 @@ class LumaSeqPanel(FeaturePanel):
 
     def on_session(self, info):
         connected = info.status == SessionStatus.CONNECTED
-        self.controls.set_available(
-            connected and "lumaseq.commands" in info.capabilities
-        )
+        self.controls.set_available(connected and "lumaseq.commands" in info.capabilities)
         self.connection_label.setText(
             "Settings reported by board" if connected else info.status.value
         )
@@ -100,7 +100,9 @@ class LumaSeqPanel(FeaturePanel):
 
 
 FEATURE = FeatureDefinition(
-    "lumaseq", "LumaSeq", LumaSeqPanel,
+    "lumaseq",
+    "LumaSeq",
+    LumaSeqPanel,
     required_capabilities=frozenset({"lumaseq.state"}),
     order=10,
 )

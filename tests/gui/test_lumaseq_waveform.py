@@ -51,10 +51,14 @@ def window_pair(qapp):
     devices = FakeTransport().devices
     now = [0.0]
     for device in devices:
-        controller.session_changed.emit(SessionInfo(
-            device, SessionStatus.CONNECTED,
-            frozenset({"lumaseq.state", "lumaseq.commands"}), ("lumaseq",),
-        ))
+        controller.session_changed.emit(
+            SessionInfo(
+                device,
+                SessionStatus.CONNECTED,
+                frozenset({"lumaseq.state", "lumaseq.commands"}),
+                ("lumaseq",),
+            )
+        )
         window.workspaces[device.id].panels["lumaseq"].waveform.model = PreviewClock(lambda: now[0])
     try:
         yield window, controller, devices, now
@@ -86,8 +90,12 @@ def test_pending_dropdowns_and_start_do_not_change_preview_before_feedback(windo
 
 def test_previews_are_independent_and_hidden_tabs_do_not_animate(window_pair):
     window, controller, (a, b), now = window_pair
-    controller.state_changed.emit(a.id, "lumaseq", SequencerState(SequencerMode.CHASE, True, 200, 1))
-    controller.state_changed.emit(b.id, "lumaseq", SequencerState(SequencerMode.PAIRS, True, 500, 1))
+    controller.state_changed.emit(
+        a.id, "lumaseq", SequencerState(SequencerMode.CHASE, True, 200, 1)
+    )
+    controller.state_changed.emit(
+        b.id, "lumaseq", SequencerState(SequencerMode.PAIRS, True, 500, 1)
+    )
     window.select_device(a.id)
     window.tabs.setCurrentIndex(1)
     a_preview = window.workspaces[a.id].panels["lumaseq"].waveform
@@ -112,9 +120,14 @@ def test_read_only_board_can_still_display_its_reported_pattern(qapp):
     window = MainWindow(controller, load_extensions()[2])
     device = FakeTransport().devices[0]
     try:
-        controller.session_changed.emit(SessionInfo(
-            device, SessionStatus.CONNECTED, frozenset({"lumaseq.state"}), ("lumaseq",),
-        ))
+        controller.session_changed.emit(
+            SessionInfo(
+                device,
+                SessionStatus.CONNECTED,
+                frozenset({"lumaseq.state"}),
+                ("lumaseq",),
+            )
+        )
         reported = SequencerState(SequencerMode.PAIRS, False, 1000, 1)
         controller.state_changed.emit(device.id, "lumaseq", reported)
         panel = window.workspaces[device.id].panels["lumaseq"]
@@ -127,14 +140,18 @@ def test_read_only_board_can_still_display_its_reported_pattern(qapp):
 
 def test_preview_history_keeps_old_mode_when_reported_settings_change(window_pair):
     window, controller, (a, b), now = window_pair
-    controller.state_changed.emit(a.id, "lumaseq", SequencerState(SequencerMode.CHASE, True, 500, 1))
+    controller.state_changed.emit(
+        a.id, "lumaseq", SequencerState(SequencerMode.CHASE, True, 500, 1)
+    )
     window.select_device(a.id)
     window.tabs.setCurrentIndex(1)
     preview = window.workspaces[a.id].panels["lumaseq"].waveform
     assert preview.model.snapshot().segments == ()
     now[0] = 1.25
     old = preview.model.snapshot().segments
-    controller.state_changed.emit(a.id, "lumaseq", SequencerState(SequencerMode.PAIRS, True, 200, 2))
+    controller.state_changed.emit(
+        a.id, "lumaseq", SequencerState(SequencerMode.PAIRS, True, 200, 2)
+    )
     assert preview.model.snapshot().segments == old
     now[0] = 1.75
     assert preview.model.snapshot().segments[:3] == old

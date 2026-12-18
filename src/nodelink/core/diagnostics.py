@@ -3,7 +3,7 @@
 import csv
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 HISTORY_LIMIT = 1000
 MESSAGE_LIMIT = 4096
@@ -16,11 +16,11 @@ class DiagnosticEvent:
     kind: str
     message: str
     profile_id: str = ""
-    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     @property
     def timestamp_utc(self):
-        return self.timestamp.astimezone(timezone.utc).isoformat(timespec="milliseconds")
+        return self.timestamp.astimezone(UTC).isoformat(timespec="milliseconds")
 
 
 class DiagnosticHistory:
@@ -51,7 +51,12 @@ def export_csv(path, events):
         writer = csv.writer(stream)
         writer.writerow(CSV_FIELDS)
         for event in events:
-            writer.writerow((
-                event.timestamp_utc, event.device_id, event.kind,
-                event.profile_id, event.message,
-            ))
+            writer.writerow(
+                (
+                    event.timestamp_utc,
+                    event.device_id,
+                    event.kind,
+                    event.profile_id,
+                    event.message,
+                )
+            )

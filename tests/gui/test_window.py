@@ -1,17 +1,16 @@
 import time
 
 import pytest
-from PySide6.QtCore import QObject, Qt, Signal, QCoreApplication
+from PySide6.QtCore import QCoreApplication, QObject, QSettings, Qt, Signal
 from PySide6.QtTest import QTest
 
 from nodelink.app import load_extensions
 from nodelink.core.contracts import DeviceInfo, SessionInfo, SessionStatus, TransportDefinition
-from nodelink.ui.preferences import DeviceStore
-from PySide6.QtCore import QSettings
 from nodelink.protocols.lumaseq import SequencerMode, SequencerState
 from nodelink.ui.controller import AppController
-from nodelink.ui.firmware import FirmwareStore
 from nodelink.ui.diagnostics import DiagnosticsStore
+from nodelink.ui.firmware import FirmwareStore
+from nodelink.ui.preferences import DeviceStore
 from nodelink.ui.window import MainWindow
 from tests.fakes import FakeTransport
 
@@ -89,12 +88,12 @@ def test_feature_tabs_and_state_are_isolated_per_board(qapp):
     a, b = FakeTransport().devices
     capabilities = frozenset({"lumaseq.state", "lumaseq.commands"})
     try:
-        controller.session_changed.emit(SessionInfo(
-            a, SessionStatus.CONNECTED, capabilities, ("lumaseq",)
-        ))
-        controller.session_changed.emit(SessionInfo(
-            b, SessionStatus.CONNECTED, capabilities, ("lumaseq",)
-        ))
+        controller.session_changed.emit(
+            SessionInfo(a, SessionStatus.CONNECTED, capabilities, ("lumaseq",))
+        )
+        controller.session_changed.emit(
+            SessionInfo(b, SessionStatus.CONNECTED, capabilities, ("lumaseq",))
+        )
         controller.state_changed.emit(
             a.id, "lumaseq", SequencerState(SequencerMode.CHASE, True, 200, 1)
         )
@@ -126,24 +125,26 @@ def test_unknown_profile_gets_generic_overview_and_diagnostics(qapp):
 def test_real_qt_worker_bridge_scans_connects_and_stops(qapp):
     transport = FakeTransport()
     _, profiles, features = load_extensions()
-    controller = AppController(
-        [TransportDefinition("fake", lambda: transport)], profiles
-    )
+    controller = AppController([TransportDefinition("fake", lambda: transport)], profiles)
     window = MainWindow(controller, features)
     try:
         window.show()
         QTest.mouseClick(window.connections.scan_button, Qt.MouseButton.LeftButton)
-        qt_wait(lambda: (
-            window.connections.device_combo.count() == 2
-            and window.connections.scan_button.isEnabled()
-        ))
+        qt_wait(
+            lambda: (
+                window.connections.device_combo.count() == 2
+                and window.connections.scan_button.isEnabled()
+            )
+        )
         assert window.connections.device_combo.view().isVisible()
         window.connections.device_combo.hidePopup()
         QTest.mouseClick(window.connections.connect_button, Qt.MouseButton.LeftButton)
-        qt_wait(lambda: (
-            "fake:a" in window.workspaces
-            and window.workspaces["fake:a"].panels["lumaseq"].interval_label.text() == "200 ms"
-        ))
+        qt_wait(
+            lambda: (
+                "fake:a" in window.workspaces
+                and window.workspaces["fake:a"].panels["lumaseq"].interval_label.text() == "200 ms"
+            )
+        )
         window.tabs.setCurrentIndex(1)
         QTest.mouseClick(window.sidebar.add_button, Qt.MouseButton.LeftButton)
         assert window.pages.currentWidget() is window.connections
@@ -151,10 +152,12 @@ def test_real_qt_worker_bridge_scans_connects_and_stops(qapp):
             window.connections.device_combo.findData("fake:b")
         )
         QTest.mouseClick(window.connections.connect_button, Qt.MouseButton.LeftButton)
-        qt_wait(lambda: (
-            "fake:b" in window.workspaces
-            and window.workspaces["fake:b"].panels["lumaseq"].interval_label.text() == "500 ms"
-        ))
+        qt_wait(
+            lambda: (
+                "fake:b" in window.workspaces
+                and window.workspaces["fake:b"].panels["lumaseq"].interval_label.text() == "500 ms"
+            )
+        )
         assert window.sessions["fake:a"].status == SessionStatus.CONNECTED
         assert window.selected_device_id == "fake:b"
         assert window.pages.currentWidget() is window.workspaces["fake:b"]
@@ -190,9 +193,9 @@ def test_sidebar_selection_and_feature_tabs_follow_one_board(qapp):
         assert window.tabs.count() == 0
         assert window.tabs.isHidden()
         for device in (a, b):
-            controller.session_changed.emit(SessionInfo(
-                device, SessionStatus.CONNECTED, capabilities, ("lumaseq",)
-            ))
+            controller.session_changed.emit(
+                SessionInfo(device, SessionStatus.CONNECTED, capabilities, ("lumaseq",))
+            )
         window.select_device(b.id)
         assert window.sidebar.selected_device_id() == b.id
         window.tabs.setCurrentIndex(1)
@@ -258,15 +261,18 @@ def test_all_workspaces_and_feature_panels_belong_to_one_window(qapp):
     try:
         window.show()
         for device in FakeTransport().devices:
-            controller.session_changed.emit(SessionInfo(
-                device, SessionStatus.CONNECTED, frozenset({"lumaseq.state"}), ("lumaseq",)
-            ))
+            controller.session_changed.emit(
+                SessionInfo(
+                    device, SessionStatus.CONNECTED, frozenset({"lumaseq.state"}), ("lumaseq",)
+                )
+            )
         for workspace in window.workspaces.values():
             assert workspace.window() is window
             for panel in workspace.panels.values():
                 assert panel.window() is window
-        visible_windows = [widget for widget in qapp.topLevelWidgets()
-                           if widget.isVisible() and widget.isWindow()]
+        visible_windows = [
+            widget for widget in qapp.topLevelWidgets() if widget.isVisible() and widget.isWindow()
+        ]
         assert visible_windows == [window]
     finally:
         window.close()
@@ -304,14 +310,16 @@ def test_add_device_opens_discovery_and_clicking_selected_board_returns(qapp):
     try:
         window.show()
         for device in (a, b):
-            controller.session_changed.emit(SessionInfo(
-                device, SessionStatus.CONNECTED, capabilities, ("lumaseq",)
-            ))
+            controller.session_changed.emit(
+                SessionInfo(device, SessionStatus.CONNECTED, capabilities, ("lumaseq",))
+            )
         window.select_device(a.id)
         window.tabs.setCurrentIndex(1)
         assert window.pages.currentWidget() is window.workspaces[a.id]
         assert [window.tabs.tabText(i) for i in range(window.tabs.count())] == [
-            "Overview", "LumaSeq", "Diagnostics"
+            "Overview",
+            "LumaSeq",
+            "Diagnostics",
         ]
 
         QTest.mouseClick(window.sidebar.add_button, Qt.MouseButton.LeftButton)
@@ -324,15 +332,16 @@ def test_add_device_opens_discovery_and_clicking_selected_board_returns(qapp):
         assert controller.calls == [("scan",)]
 
         # A background connection update must not replace the discovery page.
-        controller.session_changed.emit(SessionInfo(
-            a, SessionStatus.CONNECTED, capabilities, ("lumaseq",)
-        ))
+        controller.session_changed.emit(
+            SessionInfo(a, SessionStatus.CONNECTED, capabilities, ("lumaseq",))
+        )
         assert window.pages.currentWidget() is window.connections
         assert window.tabs.isHidden()
 
         item = window.sidebar.device_list.currentItem()
         QTest.mouseClick(
-            window.sidebar.device_list.viewport(), Qt.MouseButton.LeftButton,
+            window.sidebar.device_list.viewport(),
+            Qt.MouseButton.LeftButton,
             pos=window.sidebar.device_list.visualItemRect(item).center(),
         )
         assert window.pages.currentWidget() is window.workspaces[a.id]
@@ -350,8 +359,10 @@ def test_sidebar_scrollbar_appears_only_for_overflow_and_updates_preserve_positi
     controller = FakeController()
     window = MainWindow(controller, load_extensions()[2])
     window.resize(860, 560)
-    devices = [DeviceInfo(f"fake:{index:02}", f"Board {index:02}", f"ADDRESS-{index:02}", "fake")
-               for index in range(10)]
+    devices = [
+        DeviceInfo(f"fake:{index:02}", f"Board {index:02}", f"ADDRESS-{index:02}", "fake")
+        for index in range(10)
+    ]
     try:
         window.show()
         controller.session_changed.emit(SessionInfo(devices[0], SessionStatus.CONNECTED))
@@ -375,8 +386,11 @@ def test_sidebar_scrollbar_appears_only_for_overflow_and_updates_preserve_positi
         assert window.sidebar.selected_device_id() == selected
 
         item = device_list.item(device_list.count() - 1)
-        QTest.mouseClick(device_list.viewport(), Qt.MouseButton.LeftButton,
-                         pos=device_list.visualItemRect(item).center())
+        QTest.mouseClick(
+            device_list.viewport(),
+            Qt.MouseButton.LeftButton,
+            pos=device_list.visualItemRect(item).center(),
+        )
         assert window.selected_device_id == devices[-1].id
         assert window.pages.currentWidget() is window.workspaces[devices[-1].id]
         QTest.mouseClick(window.sidebar.disconnect_button, Qt.MouseButton.LeftButton)

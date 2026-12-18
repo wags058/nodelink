@@ -1,4 +1,5 @@
 """Audio routing and local preview without speakers or a connected board."""
+
 from enum import Enum
 
 import pytest
@@ -18,10 +19,13 @@ pytestmark = pytest.mark.gui
 class Device:
     def __init__(self, name=""):
         self.name = name
+
     def isNull(self):
         return not self.name
+
     def id(self):
         return self.name.encode()
+
     def description(self):
         return self.name
 
@@ -29,6 +33,7 @@ class Device:
 class Devices(QObject):
     audioOutputsChanged = Signal()
     current = Device("Speakers")
+
     @classmethod
     def defaultAudioOutput(cls):
         return cls.current
@@ -36,36 +41,48 @@ class Devices(QObject):
 
 class Effect(QObject):
     statusChanged = Signal()
+
     class Status(Enum):
         Ready = 1
         Error = 2
+
     class Loop(Enum):
         Infinite = -2
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.playing = False
         self.device_changes = 0
+
     def setAudioDevice(self, device):
         self.device = device
         self.device_changes += 1
+
     def setLoopCount(self, count):
         pass
+
     def setSource(self, source):
         pass
+
     def status(self):
         return self.Status.Ready
+
     def isPlaying(self):
         return self.playing
+
     def play(self):
         self.playing = True
+
     def stop(self):
         self.playing = False
+
     def setVolume(self, volume):
         self.volume = volume
 
 
 def test_output_follows_windows_default_and_handles_no_outputs(qapp, monkeypatch):
     from PySide6 import QtMultimedia
+
     monkeypatch.setattr(QtMultimedia, "QMediaDevices", Devices)
     monkeypatch.setattr(QtMultimedia, "QSoundEffect", Effect)
     monkeypatch.setattr(Devices, "current", Device("Speakers"))
@@ -73,14 +90,14 @@ def test_output_follows_windows_default_and_handles_no_outputs(qapp, monkeypatch
     changed, errors = [], []
     audio.output_changed.connect(changed.append)
     audio.error.connect(errors.append)
-    audio.set_volume(.42)
+    audio.set_volume(0.42)
     audio.tone(True)
     Devices.current = Device("Headphones")
     audio._devices.audioOutputsChanged.emit()
     assert changed == ["Headphones"]
     assert audio.output_name == "Headphones"
     assert all(e.device.description() == "Headphones" for e in audio.effects.values())
-    assert all(e.volume == .42 for e in audio.effects.values())
+    assert all(e.volume == 0.42 for e in audio.effects.values())
     assert audio.effects["tone"].isPlaying()
     audio._devices.audioOutputsChanged.emit()
     assert changed == ["Headphones"]
@@ -92,10 +109,13 @@ def test_output_follows_windows_default_and_handles_no_outputs(qapp, monkeypatch
     audio.deleteLater()
 
 
-@pytest.mark.parametrize("mode, initial, finished", [
-    ("clicks", ("press",), ("release",)),
-    ("beep", ("tone", True), ("stop",)),
-])
+@pytest.mark.parametrize(
+    "mode, initial, finished",
+    [
+        ("clicks", ("press",), ("release",)),
+        ("beep", ("tone", True), ("stop",)),
+    ],
+)
 def test_local_preview_works_while_muted_and_is_bounded(qapp, mode, initial, finished):
     sound = MorseSound(backend_factory=Backend)
     sound.set_mode(mode)
@@ -130,6 +150,7 @@ def test_preview_button_and_output_label_work_without_board(qapp):
     class NamedBackend(Backend):
         output_changed = Signal(str)
         output_name = "Test speakers"
+
     device = FakeTransport().devices[0]
     panel = MorsePanel(FeatureContext(device.id, Controller()))
     panel.audio._backend_factory = NamedBackend

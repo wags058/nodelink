@@ -2,14 +2,13 @@ import pytest
 
 from nodelink.app import load_extensions
 from nodelink.core.contracts import SessionInfo, SessionStatus, TransportDefinition
-from nodelink.protocols.board_monitor import BoardSample, MONITOR_UUID
+from nodelink.protocols.board_monitor import MONITOR_UUID, BoardSample
 from nodelink.ui.controller import AppController
 from nodelink.ui.theme import apply_theme
 from nodelink.ui.window import MainWindow
 from tests.fakes import FakeTransport
 from tests.gui.test_window import FakeController, qt_wait
 from tests.monitor_fakes import MonitorTransport
-
 
 pytestmark = pytest.mark.gui
 
@@ -18,9 +17,14 @@ def connect(window, controller, device, monitor=True):
     capabilities = {"lumaseq.state", "lumaseq.commands"}
     if monitor:
         capabilities.add("board.monitor")
-    controller.session_changed.emit(SessionInfo(
-        device, SessionStatus.CONNECTED, frozenset(capabilities), ("lumaseq",),
-    ))
+    controller.session_changed.emit(
+        SessionInfo(
+            device,
+            SessionStatus.CONNECTED,
+            frozenset(capabilities),
+            ("lumaseq",),
+        )
+    )
     return window.workspaces[device.id].panels.get("board_monitor")
 
 
@@ -124,8 +128,12 @@ def test_real_worker_stream_initial_read_errors_and_reconnect(qapp):
         controller.scan()
         qt_wait(lambda: window.connections.device_combo.count() == 2)
         controller.connect_device("fake:a")
-        qt_wait(lambda: "fake:a" in window.workspaces and
-                window.workspaces["fake:a"].panels["board_monitor"].latest is not None)
+        qt_wait(
+            lambda: (
+                "fake:a" in window.workspaces
+                and window.workspaces["fake:a"].panels["board_monitor"].latest is not None
+            )
+        )
         panel = window.workspaces["fake:a"].panels["board_monitor"]
         connection = transport.connections["fake:a"]
         connection.emit_monitor(sequence=2, uptime=2000, temp=2850, mv=1798, rssi=-80)
@@ -134,15 +142,23 @@ def test_real_worker_stream_initial_read_errors_and_reconnect(qapp):
         qapp.processEvents()
         assert panel.temperature.value_label.text() == "83.30 °F"
         connection.notifications[MONITOR_UUID](b"bad")
-        qt_wait(lambda: any(e.kind == "Error" and e.profile_id == "board.monitor"
-                           for e in controller.diagnostics.snapshot("fake:a")))
+        qt_wait(
+            lambda: any(
+                e.kind == "Error" and e.profile_id == "board.monitor"
+                for e in controller.diagnostics.snapshot("fake:a")
+            )
+        )
         assert window.sessions["fake:a"].status == SessionStatus.CONNECTED
         assert not connection.writes
         controller.disconnect_device("fake:a")
         qt_wait(lambda: panel.latest is None)
         controller.connect_device("fake:a")
-        qt_wait(lambda: window.workspaces["fake:a"].panels["board_monitor"] is not panel and
-                window.workspaces["fake:a"].panels["board_monitor"].latest is not None)
+        qt_wait(
+            lambda: (
+                window.workspaces["fake:a"].panels["board_monitor"] is not panel
+                and window.workspaces["fake:a"].panels["board_monitor"].latest is not None
+            )
+        )
         assert window.workspaces["fake:a"].panels["board_monitor"].latest.sequence == 1
     finally:
         window.close()

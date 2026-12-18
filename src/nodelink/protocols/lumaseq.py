@@ -1,8 +1,8 @@
 """LumaSeq BLE identifiers, command encoding, and state decoding."""
 
+import struct
 from dataclasses import dataclass
 from enum import IntEnum
-import struct
 
 SERVICE_UUID = "8e7b0001-6c3a-4d2f-9b51-2e8f0a6c4d90"
 COMMAND_UUID = "8e7b0002-6c3a-4d2f-9b51-2e8f0a6c4d90"

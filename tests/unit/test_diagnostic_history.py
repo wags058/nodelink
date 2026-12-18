@@ -6,7 +6,10 @@ import pytest
 
 from nodelink.core.contracts import SessionStatus
 from nodelink.core.diagnostics import (
-    CSV_FIELDS, DiagnosticEvent, DiagnosticHistory, export_csv,
+    CSV_FIELDS,
+    DiagnosticEvent,
+    DiagnosticHistory,
+    export_csv,
 )
 from nodelink.core.hub import DeviceHub
 from nodelink.profiles.lumaseq import PROFILE
@@ -32,11 +35,13 @@ def test_history_is_bounded_per_board_and_snapshots_survive_clear():
 
 
 def test_csv_contains_device_identity_utc_and_exact_escaped_snapshot(tmp_path):
-    timestamp = datetime(2026, 12, 10, 18, 1, 2, 345000,
-                         tzinfo=timezone(timedelta(hours=-6)))
+    timestamp = datetime(2026, 12, 10, 18, 1, 2, 345000, tzinfo=timezone(timedelta(hours=-6)))
     event = DiagnosticEvent(
-        "ble:AA:BB", "Error", 'Comma, quote " and newline\nplus \u03a9',
-        "lumaseq", timestamp,
+        "ble:AA:BB",
+        "Error",
+        'Comma, quote " and newline\nplus \u03a9',
+        "lumaseq",
+        timestamp,
     )
     path = tmp_path / "session.csv"
     export_csv(path, (event,))
@@ -72,16 +77,28 @@ def test_hub_records_real_lifecycle_and_filtered_states_for_each_board():
             await hub.disconnect(a.id)
             events = [event for event in recording.diagnostics if event.device_id == a.id]
             assert [event.message for event in events if event.kind == "Connection"] == [
-                "Connecting", "Connected", "Disconnecting", "Disconnected",
+                "Connecting",
+                "Connected",
+                "Disconnecting",
+                "Disconnected",
             ]
             assert hub.sessions[b.id].status == SessionStatus.CONNECTED
             await hub.connect(a.id)
             await wait_until(lambda: len(recording.states) == 4)
-            assert len([event for event in recording.diagnostics
-                        if event.device_id == a.id and event.kind == "State"]) == 2
+            assert (
+                len(
+                    [
+                        event
+                        for event in recording.diagnostics
+                        if event.device_id == a.id and event.kind == "State"
+                    ]
+                )
+                == 2
+            )
             assert all(event.timestamp.tzinfo is not None for event in events)
         finally:
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -101,13 +118,20 @@ def test_failed_batch_logs_only_attempted_packets_and_acknowledged_writes():
             async def write(channel, payload):
                 if payload == packets[1]:
                     raise RuntimeError("Rejected interval")
+
             connection.write = write
             with pytest.raises(RuntimeError, match="Rejected interval"):
                 await hub.send_commands("fake:a", "lumaseq", packets)
-            commands = [event for event in recording.diagnostics
-                        if event.kind in ("Command requested", "Command sent", "Error")]
+            commands = [
+                event
+                for event in recording.diagnostics
+                if event.kind in ("Command requested", "Command sent", "Error")
+            ]
             assert [event.kind for event in commands] == [
-                "Command requested", "Command sent", "Command requested", "Error",
+                "Command requested",
+                "Command sent",
+                "Command requested",
+                "Error",
             ]
             assert all(event.device_id == "fake:a" for event in commands)
             assert all(event.profile_id == "lumaseq" for event in commands)
@@ -120,6 +144,7 @@ def test_failed_batch_logs_only_attempted_packets_and_acknowledged_writes():
             assert recording.diagnostics[-1].kind == "Command sent"
         finally:
             await hub.close()
+
     asyncio.run(scenario())
 
 
@@ -141,6 +166,7 @@ def test_invalid_state_and_failed_reconnect_are_device_scoped():
             hub.devices.clear()
             transport.devices = []
             from nodelink.core.contracts import DeviceInfo
+
             await hub.reconnect(DeviceInfo("fake:b", "Missing", "B", "fake"))
             await wait_until(lambda: not hub._tasks)
             assert recording.diagnostics[-1].device_id == "fake:b"
@@ -151,4 +177,5 @@ def test_invalid_state_and_failed_reconnect_are_device_scoped():
             assert "Command failed" in recording.diagnostics[-1].message
         finally:
             await hub.close()
+
     asyncio.run(scenario())

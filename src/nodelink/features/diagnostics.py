@@ -2,8 +2,14 @@
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, QTimer, Slot
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFileDialog, QHeaderView, QHBoxLayout, QLabel,
-    QPushButton, QTableView, QVBoxLayout,
+    QAbstractItemView,
+    QFileDialog,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QPushButton,
+    QTableView,
+    QVBoxLayout,
 )
 
 from nodelink.core.diagnostics import export_csv
@@ -58,7 +64,9 @@ class DiagnosticsPanel(FeaturePanel):
         title = QLabel("Diagnostics", self)
         title.setObjectName("pageTitle")
         description = wrapped_label(
-            "Connection activity, commands, reported state, and errors for this board.", self, role='muted',
+            "Connection activity, commands, reported state, and errors for this board.",
+            self,
+            role="muted",
         )
 
         self.pause_button = QPushButton("Pause view", self)
@@ -95,11 +103,13 @@ class DiagnosticsPanel(FeaturePanel):
         self.table.setColumnWidth(0, 180)
         self.table.setColumnWidth(1, 135)
         self.table.setColumnWidth(2, 80)
-        note = wrapped_label(f"Latest {self.store.history.limit:,} events per board, retained until NodeLink closes. "
+        note = wrapped_label(
+            f"Latest {self.store.history.limit:,} events per board, retained until NodeLink closes. "
             "Pause freezes the view while recording continues. Export saves the displayed rows.",
             self,
-            role='muted')
-        self.feedback = wrapped_label("", self, role='muted')
+            role="muted",
+        )
+        self.feedback = wrapped_label("", self, role="muted")
         self.feedback.setTextFormat(Qt.TextFormat.PlainText)
         self.feedback.hide()
         layout = QVBoxLayout(self)
@@ -171,7 +181,9 @@ class DiagnosticsPanel(FeaturePanel):
         if not events:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export device diagnostics", "nodelink-diagnostics.csv",
+            self,
+            "Export device diagnostics",
+            "nodelink-diagnostics.csv",
             "CSV files (*.csv)",
         )
         if path:
@@ -200,4 +212,6 @@ class DiagnosticsPanel(FeaturePanel):
         super().hideEvent(event)
 
 
-FEATURE = FeatureDefinition("diagnostics", "Diagnostics", DiagnosticsPanel, order=90, available_offline=True)
+FEATURE = FeatureDefinition(
+    "diagnostics", "Diagnostics", DiagnosticsPanel, order=90, available_offline=True
+)

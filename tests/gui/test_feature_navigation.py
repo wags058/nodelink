@@ -16,7 +16,9 @@ def make_panel(context, parent):
 @pytest.mark.parametrize("offline", [False, True])
 def test_custom_feature_declares_offline_access_without_shell_changes(qapp, offline):
     controller = FakeController()
-    feature = FeatureDefinition("custom_results", "Custom results", make_panel, available_offline=offline)
+    feature = FeatureDefinition(
+        "custom_results", "Custom results", make_panel, available_offline=offline
+    )
     window = MainWindow(controller, [feature])
     device = FakeTransport().devices[0]
     window.show()
@@ -39,11 +41,14 @@ def test_custom_feature_declares_offline_access_without_shell_changes(qapp, offl
         qapp.processEvents()
 
 
-@pytest.mark.parametrize("method, page_name, title", [
-    ("show_settings", "settings_page", "Settings"),
-    ("show_project_tests", "project_tests_page", "Automated tests"),
-    ("show_firmware_tools", "firmware_tools", "J-Link Firmware"),
-])
+@pytest.mark.parametrize(
+    "method, page_name, title",
+    [
+        ("show_settings", "settings_page", "Settings"),
+        ("show_project_tests", "project_tests_page", "Automated tests"),
+        ("show_firmware_tools", "firmware_tools", "J-Link Firmware"),
+    ],
+)
 def test_background_reconnect_keeps_global_navigation(qapp, method, page_name, title):
     controller = FakeController()
     window = MainWindow(controller, [FeatureDefinition("example", "Example", make_panel)])
@@ -51,7 +56,11 @@ def test_background_reconnect_keeps_global_navigation(qapp, method, page_name, t
     window.show()
     try:
         getattr(window, method)()
-        for status in (SessionStatus.CONNECTED, SessionStatus.DISCONNECTED, SessionStatus.CONNECTED):
+        for status in (
+            SessionStatus.CONNECTED,
+            SessionStatus.DISCONNECTED,
+            SessionStatus.CONNECTED,
+        ):
             controller.session_changed.emit(SessionInfo(device, status))
             assert window.pages.currentWidget() is getattr(window, page_name)
             assert window.device_title.text() == title

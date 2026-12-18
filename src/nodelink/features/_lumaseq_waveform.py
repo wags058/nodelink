@@ -4,17 +4,22 @@ from time import monotonic
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import (
-    QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient,
+    QColor,
+    QFont,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QRadialGradient,
 )
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from nodelink.features._lumaseq_preview_model import (
-    HISTORY_WINDOW_MS, PreviewClock, pattern_steps,
+    HISTORY_WINDOW_MS,
+    PreviewClock,
+    pattern_steps,
 )
-
-
 from nodelink.features._lumaseq_reported_model import ReportedClock
-
 
 TARGET_FPS = 60
 FRAME_PERIOD_S = 1.0 / TARGET_FPS
@@ -51,11 +56,13 @@ class LumaSeqWaveform(QWidget):
         state = self.model.state
         self.telemetry_enabled = enabled
         self.model = ReportedClock(self._clock) if enabled else PreviewClock(self._clock)
-        self.setAccessibleName("Firmware-reported LED timing" if enabled else "Four LED timing preview")
+        self.setAccessibleName(
+            "Firmware-reported LED timing" if enabled else "Four LED timing preview"
+        )
         self.setAccessibleDescription(
             "Firmware-timestamped LED edges; a separate viewport scrolls at a 60 FPS target."
-            if enabled else
-            "Illustrative timing derived from board settings. Hardware LED phase is not synchronized."
+            if enabled
+            else "Illustrative timing derived from board settings. Hardware LED phase is not synchronized."
         )
         if state is not None:
             self.model.observe(state)
@@ -82,8 +89,11 @@ class LumaSeqWaveform(QWidget):
     def _animate(self):
         self.update()
         state = self.model.state
-        running = ((self.model.sample is not None and self.model.sample.running and not self.model.stale)
-                   if self.telemetry_enabled else state is not None and state.running)
+        running = (
+            (self.model.sample is not None and self.model.sample.running and not self.model.stale)
+            if self.telemetry_enabled
+            else state is not None and state.running
+        )
         if not self.isVisible() or not running:
             self.timer.stop()
             self._next_frame_at = None
@@ -100,8 +110,9 @@ class LumaSeqWaveform(QWidget):
     def _sync_timer(self):
         state = self.model.state
         if self.telemetry_enabled:
-            running = (self.model.sample is not None and self.model.sample.running
-                       and not self.model.stale)
+            running = (
+                self.model.sample is not None and self.model.sample.running and not self.model.stale
+            )
         else:
             running = state is not None and state.running
         if self.isVisible() and running:
@@ -167,8 +178,15 @@ class LumaSeqWaveform(QWidget):
             running = sample is not None and sample.running and not stale
             title = "LED timing / board reports"
             subtitle = "Board timestamps / smooth scrolling"
-            status = ("WAITING" if sample is None else "STALE" if stale else
-                      "RUNNING" if sample.running else "STOPPED")
+            status = (
+                "WAITING"
+                if sample is None
+                else "STALE"
+                if stale
+                else "RUNNING"
+                if sample.running
+                else "STOPPED"
+            )
         else:
             running = state is not None and state.running
             title = "Pattern preview / scrolling history"
@@ -179,8 +197,7 @@ class LumaSeqWaveform(QWidget):
         painter.drawText(QRectF(22, 15, width - 44, 24), Qt.AlignmentFlag.AlignLeft, title)
         painter.setFont(self._font(8))
         painter.setPen(QColor("#8fa5bb"))
-        painter.drawText(QRectF(22, 42, width - 44, 18), Qt.AlignmentFlag.AlignLeft,
-                         subtitle)
+        painter.drawText(QRectF(22, 42, width - 44, 18), Qt.AlignmentFlag.AlignLeft, subtitle)
         badge = QRectF(width - 116, 17, 94, 24)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor("#153e42" if running else "#273747"))
@@ -205,8 +222,9 @@ class LumaSeqWaveform(QWidget):
         for row in range(4):
             if row % 2 == 0:
                 painter.setBrush(QColor("#162a3d"))
-                painter.drawRoundedRect(QRectF(left - 7, top + row * row_height,
-                                               plot_width + 14, row_height), 5, 5)
+                painter.drawRoundedRect(
+                    QRectF(left - 7, top + row * row_height, plot_width + 14, row_height), 5, 5
+                )
         grid = QPen(QColor("#304357"), 1, Qt.PenStyle.DotLine)
         painter.setPen(grid)
         for division in range(9):
@@ -224,8 +242,9 @@ class LumaSeqWaveform(QWidget):
             if x - last_label_x > 118 and x < right - 95:
                 painter.setFont(self._font(7, mono=True))
                 painter.setPen(QColor("#a2b9cd"))
-                painter.drawText(QRectF(x + 5, top - 23, 150, 15),
-                                 Qt.AlignmentFlag.AlignLeft, marker.label)
+                painter.drawText(
+                    QRectF(x + 5, top - 23, 150, 15), Qt.AlignmentFlag.AlignLeft, marker.label
+                )
                 last_label_x = x
 
         segments = frame.segments
@@ -245,7 +264,11 @@ class LumaSeqWaveform(QWidget):
             painter.drawText(QRectF(37, mid - 15, 50, 18), Qt.AlignmentFlag.AlignLeft, f"LED {row}")
             painter.setFont(self._font(7, mono=True))
             painter.setPen(color if on else QColor("#6b8196"))
-            painter.drawText(QRectF(37, mid + 3, 45, 16), Qt.AlignmentFlag.AlignLeft, "?" if not known else "ON" if on else "OFF")
+            painter.drawText(
+                QRectF(37, mid + 3, 45, 16),
+                Qt.AlignmentFlag.AlignLeft,
+                "?" if not known else "ON" if on else "OFF",
+            )
 
             path = QPainterPath()
             started = False
@@ -272,8 +295,15 @@ class LumaSeqWaveform(QWidget):
                 path.lineTo(x_at(frame.time_ms), high if mask & (1 << row) else low)
             trace = QColor(color)
             trace.setAlpha(245 if running else 115)
-            painter.setPen(QPen(trace, 2.1, Qt.PenStyle.SolidLine,
-                                Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            painter.setPen(
+                QPen(
+                    trace,
+                    2.1,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                    Qt.PenJoinStyle.RoundJoin,
+                )
+            )
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPath(path)
             if known and (state is not None or self.telemetry_enabled):
@@ -298,12 +328,16 @@ class LumaSeqWaveform(QWidget):
                 x += 16
             elif division == 8:
                 x -= 16
-            painter.drawText(QRectF(x - 29, bottom + 12, 58, 18),
-                             Qt.AlignmentFlag.AlignCenter, label)
+            painter.drawText(
+                QRectF(x - 29, bottom + 12, 58, 18), Qt.AlignmentFlag.AlignCenter, label
+            )
         painter.setFont(self._font(7.5))
         painter.setPen(QColor("#6f879e"))
-        painter.drawText(QRectF(22, height - 23, width - 44, 16), Qt.AlignmentFlag.AlignLeft,
-                         "AGE (ms)   /   HIGH = ON")
+        painter.drawText(
+            QRectF(22, height - 23, width - 44, 16),
+            Qt.AlignmentFlag.AlignLeft,
+            "AGE (ms)   /   HIGH = ON",
+        )
         if state is not None:
             cycle_ms = len(pattern_steps(state.mode)) * state.interval_ms
             painter.setFont(self._font(7.5, mono=True))
@@ -312,5 +346,6 @@ class LumaSeqWaveform(QWidget):
                 text = f"Board: {self.model.sample.uptime_ms} ms | {self.model.missing_reports} missing"
             else:
                 text = f"8s history   |   {cycle_ms / 1000:.2f}s / cycle"
-            painter.drawText(QRectF(200, height - 23, width - 223, 16),
-                             Qt.AlignmentFlag.AlignRight, text)
+            painter.drawText(
+                QRectF(200, height - 23, width - 223, 16), Qt.AlignmentFlag.AlignRight, text
+            )

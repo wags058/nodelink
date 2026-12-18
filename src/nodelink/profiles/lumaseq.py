@@ -1,6 +1,10 @@
 from nodelink.core.contracts import DeviceProfile
 from nodelink.protocols.lumaseq import (
-    COMMAND_UUID, SERVICE_UUID, STATE_UUID, SequencerState, is_newer_revision,
+    COMMAND_UUID,
+    SERVICE_UUID,
+    STATE_UUID,
+    SequencerState,
+    is_newer_revision,
 )
 
 PROFILE = DeviceProfile(
