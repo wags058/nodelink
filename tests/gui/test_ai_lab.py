@@ -56,7 +56,11 @@ def recording(path, device_id, count=180):
     return path
 
 
-def test_recording_routes_only_its_board_and_finishes_on_disconnect(qapp, tmp_path):
+@pytest.mark.parametrize("dependency_problem", ["", "Optional AI packages are unavailable."])
+def test_recording_routes_only_its_board_and_finishes_on_disconnect(
+    qapp, tmp_path, monkeypatch, dependency_problem
+):
+    monkeypatch.setattr(AiStore, "dependency_problem", staticmethod(lambda: dependency_problem))
     controller = FakeController()
     window = MainWindow(controller, load_extensions()[2])
     window.ai.root = tmp_path
@@ -77,7 +81,10 @@ def test_recording_routes_only_its_board_and_finishes_on_disconnect(qapp, tmp_pa
         assert len(saved) == 1 and saved[0].values == (25.0, 3.0, -65.0)
         assert not list(tmp_path.rglob("*.part"))
         assert not panel.train_button.isEnabled()
-        assert "150" in panel.train_readiness.text()
+        if dependency_problem:
+            assert panel.train_readiness.text() == dependency_problem
+        else:
+            assert "150" in panel.train_readiness.text()
         assert window.tabs.tabData(window.tabs.currentIndex()) == "ai_lab"
         assert controller.calls == []
     finally:
