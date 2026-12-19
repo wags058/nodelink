@@ -1,5 +1,14 @@
 # Morse receive
 
+**Status: experimental and unfinished.** The microphone, BLE transfer, on-board
+classifier, and returned-text display are connected. Reliable decoding of real
+microphone audio has not been established. Recognition accuracy, character
+framing, and sustained throughput remain open work.
+
+The steps below describe how to try the current prototype. Synthetic regression
+results and a short integration test are reported separately from real-audio
+performance.
+
 Connect the LumaSeq development board running firmware **1.0.4+0** or newer, then select **Morse receive** in NodeLink. Select the computer microphone, match the incoming tone frequency and sending speed, and press **Start listening**. Start with **600 Hz, 8 WPM**. Stop listening closes the microphone and cancels pending decoding. Converted text remains until Clear text is pressed.
 
 The current model receives A–Z and 0–9 at a configured 7–15 WPM. Word spaces come from audio timing. It does not recognize punctuation, speech, or overlapping stations. Match the tone manually and test in a quiet room first. Microphone permissions must allow desktop applications.
