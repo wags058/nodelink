@@ -1,5 +1,7 @@
 import asyncio
 
+import pytest
+
 from nodelink.core.contracts import SessionStatus
 from nodelink.core.hub import DeviceHub
 from nodelink.profiles.lumaseq import PROFILE
@@ -263,6 +265,45 @@ def test_repeated_disconnect_waits_for_cleanup_without_cancelling_it_again():
             assert hub.sessions["fake:a"].status == SessionStatus.DISCONNECTED
         finally:
             gate.set()
+            await hub.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("reconnect", [False, True])
+def test_profile_read_rejects_a_connection_that_closed_while_waiting(reconnect):
+    async def scenario():
+        transport = FakeTransport()
+        hub, recording = make_hub(transport)
+        gate, reading = asyncio.Event(), asyncio.Event()
+        task = None
+        try:
+            await hub.scan()
+            await hub.connect("fake:a")
+            await wait_until(lambda: len(recording.states) == 1)
+            old = transport.connections["fake:a"]
+
+            async def delayed_read(channel):
+                reading.set()
+                await gate.wait()
+                return old.payload
+
+            old.read = delayed_read
+            task = asyncio.create_task(hub.read_profile("fake:a", "lumaseq", old))
+            await reading.wait()
+            await hub.disconnect("fake:a")
+            if reconnect:
+                await hub.connect("fake:a")
+                await wait_until(lambda: len(recording.states) == 2)
+            gate.set()
+            with pytest.raises(RuntimeError, match="no longer active"):
+                await task
+            if reconnect:
+                assert hub.profile_state("fake:a", "lumaseq") == recording.states[-1][2]
+        finally:
+            gate.set()
+            if task is not None:
+                await asyncio.gather(task, return_exceptions=True)
             await hub.close()
 
     asyncio.run(scenario())

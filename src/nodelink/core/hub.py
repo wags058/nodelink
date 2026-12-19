@@ -290,6 +290,12 @@ class DeviceHub:
             raise RuntimeError("The selected firmware profile is not ready.")
         profile = next(item for item in self.profiles if item.id == profile_id)
         payload = await connection.read(profile.state_channel)
+        # A read may finish after disconnect or replacement of this session.
+        if (
+            self._connections.get(device_id) is not connection
+            or self.sessions[device_id].status != SessionStatus.CONNECTED
+        ):
+            raise RuntimeError("The test connection is no longer active.")
         # Raise decode errors to the caller instead of returning an old cached value.
         state = profile.decode(payload)
         receive(payload)

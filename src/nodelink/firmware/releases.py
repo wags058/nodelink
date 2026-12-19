@@ -10,6 +10,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from uuid import uuid4
 
 from nodelink.firmware.package import MAX_SIZE, load_package, version_tuple
 
@@ -287,11 +288,12 @@ def download_release(release, directory, *, token=None, progress=lambda percent:
             return validate(path)
         except (OSError, ValueError):
             path.unlink(missing_ok=True)
-    temporary = path.with_suffix(".part")
+    # Requests share verified cache entries, but never an in-progress download.
+    temporary = path.with_name(path.name + "." + uuid4().hex + ".part")
     token = github_token() if token is None else token
     url = API + f"/repos/{repository}/releases/assets/{asset['id']}"
     try:
-        with request(url, token, binary=True) as response, temporary.open("wb") as stream:
+        with request(url, token, binary=True) as response, temporary.open("xb") as stream:
             total = 0
             while chunk := response.read(64 * 1024):
                 total += len(chunk)
@@ -300,7 +302,14 @@ def download_release(release, directory, *, token=None, progress=lambda percent:
                 stream.write(chunk)
                 progress(min(100, total * 100 // asset["size"]))
         validate(temporary)
-        temporary.replace(path)
+        try:
+            temporary.replace(path)
+        except PermissionError:
+            # Windows may lock a cache entry another request just published.
+            # Reuse it only after the same full validation as our own download.
+            if not path.is_file():
+                raise
+            return validate(path)
         return str(path.resolve())
     except (urllib.error.URLError, OSError) as exc:
         raise api_error(exc) from None

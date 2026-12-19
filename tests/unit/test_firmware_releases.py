@@ -2,6 +2,9 @@ import hashlib
 import io
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Barrier
 
 import pytest
 
@@ -174,3 +177,67 @@ def test_version_catalog_handles_empty_and_private_access_errors(monkeypatch):
     monkeypatch.setattr(releases, "_json", denied)
     with pytest.raises(ValueError, match="Sign in"):
         releases.list_releases("wags058/lumaseq", token="")
+
+
+def test_simultaneous_downloads_of_the_same_asset_use_independent_files(monkeypatch, tmp_path):
+    blob = package_file(tmp_path).read_bytes()
+    monkeypatch.setattr(releases, "_json", lambda *args: metadata(blob))
+    release = releases.check_release("wags058/lumaseq", "1.0.0+0", token="")
+    both_open = Barrier(2)
+    both_validated = Barrier(2)
+    replace = Path.replace
+    published = []
+
+    def publish(path, target):
+        published.append(path)
+        both_validated.wait(timeout=5)
+        return replace(path, target)
+
+    monkeypatch.setattr(Path, "replace", publish)
+
+    class Response(io.BytesIO):
+        def __init__(self):
+            super().__init__(blob)
+            self.first_read = True
+
+        def read(self, size=-1):
+            if self.first_read:
+                self.first_read = False
+                both_open.wait(timeout=5)
+            return super().read(size)
+
+    monkeypatch.setattr(releases, "request", lambda *args, **kwargs: Response())
+    cache = tmp_path / "cache"
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        futures = [
+            workers.submit(releases.download_release, release, cache, token="") for _ in range(2)
+        ]
+        paths = [future.result(timeout=10) for future in futures]
+
+    assert len(published) == len(set(published)) == 2
+    assert paths[0] == paths[1]
+    assert releases.load_package(paths[0]).info.version == "1.0.1+0"
+    assert len(list(cache.glob("*.nlfw"))) == 1
+    assert not list(cache.glob("*.part"))
+
+
+@pytest.mark.parametrize("valid_cache", [False, True])
+def test_busy_cache_entry_is_reused_only_after_validation(monkeypatch, tmp_path, valid_cache):
+    blob = package_file(tmp_path).read_bytes()
+    monkeypatch.setattr(releases, "_json", lambda *args: metadata(blob))
+    release = releases.check_release("wags058/lumaseq", "1.0.0+0", token="")
+    monkeypatch.setattr(releases, "request", lambda *args, **kwargs: io.BytesIO(blob))
+
+    def competing_publish(path, target):
+        target.write_bytes(blob if valid_cache else b"invalid")
+        raise PermissionError("Another request is publishing the same asset")
+
+    monkeypatch.setattr(Path, "replace", competing_publish)
+    cache = tmp_path / "cache"
+    if valid_cache:
+        result = releases.download_release(release, cache, token="")
+        assert releases.load_package(result).info.version == "1.0.1+0"
+    else:
+        with pytest.raises(releases.ReleaseError, match="incomplete"):
+            releases.download_release(release, cache, token="")
+    assert not list(cache.glob("*.part"))

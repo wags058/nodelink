@@ -306,12 +306,6 @@ class AiLabPanel(RefreshingFeaturePanel):
         text.addWidget(self.model_quality)
         row.addLayout(text, 1)
         content.addLayout(row)
-        self.score_bar = QProgressBar(card)
-        self.score_bar.setObjectName("aiProgress")
-        self.score_bar.setRange(0, 200)
-        self.score_bar.setValue(0)
-        self.score_bar.setTextVisible(False)
-        self.score_bar.hide()
         content.addWidget(
             wrapped_label(
                 "1.0x is the learned boundary. A higher score means less familiar, not a diagnosed fault.",
@@ -529,7 +523,6 @@ class AiLabPanel(RefreshingFeaturePanel):
         if valid:
             ratio = prediction["score"] / report["threshold"]
             self.score_dial.set_ratio(ratio)
-            self.score_bar.setValue(min(200, round(ratio * 100)))
             errors = prediction["channel_errors"]
             channel = ("temperature", "voltage", "RSSI")[max(range(3), key=lambda i: errors[i])]
             self.score_label.setText(
@@ -538,7 +531,6 @@ class AiLabPanel(RefreshingFeaturePanel):
             )
         else:
             self.score_dial.set_ratio(None)
-            self.score_bar.setValue(0)
             self.score_label.setText(
                 "Scoring starts with 30 consecutive, complete readings."
                 if live
