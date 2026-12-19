@@ -9,6 +9,7 @@ from nodelink.core.hub import DeviceHub
 from nodelink.verification.results import SuiteOptions, Verdict
 from nodelink.verification.runner import REQUIRED_CAPABILITIES, VerificationManager
 from tests.fakes import Recording
+from tests.hardware._ble_loop import run_ble
 
 pytestmark = pytest.mark.hardware
 
@@ -58,4 +59,4 @@ def test_full_automated_suite_restores_the_selected_board(request):
             await manager.close()
             await hub.close()
 
-    asyncio.run(scenario())
+    run_ble(scenario())

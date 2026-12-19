@@ -8,6 +8,7 @@ from nodelink.app import load_extensions
 from nodelink.core.contracts import SessionStatus
 from nodelink.core.hub import DeviceHub
 from tests.fakes import Recording
+from tests.hardware._ble_loop import run_ble
 
 pytestmark = pytest.mark.hardware
 
@@ -67,4 +68,4 @@ def test_device_reports_live_temperature_vdd_and_receiver_rssi(request):
         finally:
             await hub.close()
 
-    asyncio.run(scenario())
+    run_ble(scenario())

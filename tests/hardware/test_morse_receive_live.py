@@ -9,6 +9,7 @@ import pytest
 from bleak import BleakClient
 
 from nodelink.protocols.morse_receive import COMMAND_UUID, STATE_UUID, ReceiveResult, packets
+from tests.hardware._ble_loop import run_ble
 
 pytestmark = pytest.mark.hardware
 
@@ -40,4 +41,4 @@ def test_board_returns_portable_model_predictions(request):
                 times.append(reply.milliseconds)
             print(f"\n{len(times)} board predictions matched; latency {min(times)}–{max(times)} ms")
 
-    asyncio.run(run())
+    run_ble(run())
